@@ -1,32 +1,29 @@
 # Agent Pets gift: build, acceptance, and recovery
 
 Target: LCDWIKI ES3C35P, Apple-silicon Mac, macOS 15+, Codex and Claude Code.
-Permanent welcome page: https://pets.giosch.com/ . This is a separate unsigned
-`gift-vX.Y.Z` channel; existing signed desktop releases are unchanged.
+Permanent welcome page: https://pets.giosch.com/ . The Python companion uses
+`companion-vX.Y.Z` releases; existing signed desktop releases are unchanged.
 
 ## Build and install
 
-The `macOS gift` GitHub Actions workflow builds the board firmware and an arm64
-DMG, including the complete Python runtime, USB/Bluetooth libraries, artwork,
-and the matching firmware. A manual workflow run produces downloadable build
-artifacts without publishing. A `gift-vX.Y.Z` tag publishes the matching release
-and Pages metadata after the package job passes. Tag only maker-accepted builds.
+The **Companion release** workflow builds the board firmware, matching browser
+updater and Python wheel, validates their identities, and runs browser and native
+Mac lifecycle checks. `companion-vX.Y.Z` tags publish an immutable **prerelease**
+after build, browser and Intel Mac checks pass. Apple-silicon CI and physical
+hardware acceptance are recorded separately. Promote those same assets after
+the physical Mac check; do not rebuild them. See [release maintenance](companion-release.md).
 
-Native build: install `desktop/requirements-build.txt` in a build environment,
-then run `tools/build_gift_firmware.py --version X.Y.Z --build-id BUILD --out gift-firmware`
-and `desktop/build.py --out installers --version X.Y.Z --channel gift --firmware gift-firmware`.
-The firmware build uses Arduino-ESP32 3.3.13, NimBLE-Arduino 2.5.2, LovyanGFX
+The firmware build uses Arduino CLI 1.6.0, Arduino-ESP32 3.3.13, NimBLE-Arduino 2.5.2, LovyanGFX
 1.3.0 and ES3C35P driver commit `64a7cfb496bfa9417c22d361e50c853d4dc21d2f`.
 The maker installs build tools; the recipient does not.
 
-Open the DMG and **Install Agent Pets**. After a blocked first launch, use
-System Settings → Privacy & Security → Open Anyway. Open the installed
-`~/Applications/Agent Pets Habitat.app`. Connect USB, enable the chosen agent
-integrations and approve hooks in their clients. Use Go wireless to open the
-pairing window, then pair the matching device in System Settings → Bluetooth.
-Finish setup in Connections; it works over either verified transport. The pet
-restarts once to hide the welcome invitation. Closing the page leaves the
-companion running. Enable startup at login to keep it available.
+The recipient needs existing uv, Python 3.14 and Chrome. Copy the pinned setup
+command from the website and paste it into Terminal. No sudo, application security
+exception or Arduino tools are required. The installed runtime has pinned binary
+USB/Bluetooth dependencies and stable hook paths. On the first display, complete
+Chrome USB Web setup and Done, then enable agents in Connections and approve their
+hooks. Go wireless guides pairing. Hooks start one companion when needed; it exits
+after the last session and settings hold end. Nothing starts merely from login.
 
 ## Firmware boundary
 
@@ -44,18 +41,18 @@ merged factory image or stock erase-first browser installation as an update.
 
 ## Manual Mac acceptance (not replaced by CI)
 
-Record Mac model/chip: ______  macOS version: ______  DMG/build: ______
+Record Mac model/chip: ______  macOS: ______  Chrome: ______  companion/firmware/build: ______
 
-- [ ] Download the real DMG in a browser into a clean user account. Install
-      without Python, Homebrew, Arduino, or a terminal. Record first-launch prompts.
+- [ ] Run the website's pinned command in a clean Mac account with the stated
+      prerequisites. Record prompts; verify the installed runtime and hooks.
 - [ ] With Chrome running, plug in a data cable and click its USB invitation.
       The correct root page opens. If unreliable, record the accepted fallback:
       on-screen `pets.giosch.com`; retain the hardware-CDC firmware build option.
 - [ ] Observe a real event from Codex and Claude Code over USB.
-- [ ] Grant Bluetooth in the foreground app, pair the named pet, observe an
+- [ ] Grant Bluetooth to the demand-launched Python runtime, pair the named pet, observe an
       event from each agent over Bluetooth, and switch between USB and Bluetooth.
 - [ ] Close the page, sleep/wake, unplug/replug, logout/login. Only one stream
-      drives the pet; no terminal/port selection/repeated pairing is needed.
+      drives the pet; no permanent terminal or repeated pairing is needed.
 - [ ] Finish setup. Cable replug with battery power retained stays quiet.
       Set up another Mac re-enables the invitation after one intentional restart.
 - [ ] Install two successive firmware versions. Verify slot alternation,
@@ -64,9 +61,9 @@ Record Mac model/chip: ______  macOS version: ______  DMG/build: ______
       remains available; reconnect and retry. A corrupt/wrong-board image fails.
 - [ ] Boot a deliberately failing **test-only** candidate and verify the actual
       shipped bootloader returns to the previous image. Keep the known-good build.
-- [ ] Upgrade and rollback the companion; verify both hooks and the restored
-      full .app. Recheck Bluetooth permission after an ad-hoc-signed upgrade.
-- [ ] Uninstall removes only Agent Pets hooks/startup, preserving other tools.
+- [ ] Upgrade, paused reinstall and rollback the companion; verify both hooks,
+      the installed runtime, retained preferences and Bluetooth permissions.
+- [ ] Uninstall removes only Agent Pets hooks/activation/runtime, preserving other tools.
 - [ ] Rehearse maker recovery in the assembled enclosure with the intended
       battery/power arrangement. Return the gift to welcome mode and remove
       maker pairing/session data before handover.
@@ -79,6 +76,13 @@ Keep the build's `firmware.bin`, `bootloader.bin`, `partitions.bin`, `firmware.e
 manifest and partition CSV together. Keep an independently tested known-good
 version. Identify the actual board and its canonical factory MAC before writing.
 The unit ID is that MAC in uppercase hex without separators.
+
+`maker-recovery.zip` contains the current build at its root and a physically
+tested **0.2.2 web-prototype-3** app-only baseline under `known-good/`. That baseline
+is for maker recovery, never a second everyday updater. Its SHA-256 is
+`c7b3b8546a7c15f4f51d727ae01437f8dbf7fde128a6fd67882ab9cfbaad29c2`.
+Candidate firmware at the archive root is not independently known-good until its
+physical acceptance is recorded. Preserve NVS and bonds during recovery.
 
 For an intact ab4m-v1 layout, enter ROM download mode with BOOT held during
 RESET, release BOOT, then use standard esptool. Confirm the selected USB unit
@@ -101,5 +105,7 @@ recovery sequence you have not physically demonstrated.
 Enable GitHub Pages with **GitHub Actions** as the source for giosch/agent-pets.
 Set its custom domain to pets.giosch.com, create a DNS CNAME from `pets` to
 `giosch.github.io`, and enable HTTPS once GitHub validates DNS. Pages deployment
-is driven by the gift workflow; the CNAME file is tracked in `site/`.
-The page does not advertise an installer until a valid gift release is supplied.
+is driven by the Pages workflow; the CNAME file is tracked in `site/`.
+Pages reads actual published companion metadata, validates the wheel and browser
+bundle, and serves accepted and preview feeds separately. A preview is clearly
+labelled and never offered by the ordinary companion update checker.

@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: '22'
       - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: '1.6.0'
       - name: Install pinned firmware dependencies
         run: |
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json

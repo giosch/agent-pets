@@ -57,6 +57,12 @@ def finish(firmware, folder):
         for path in sorted(firmware.iterdir()):
             if path.is_file():archive.write(path,path.name)
         archive.write(ROOT/'docs/gift-handover.md','MAKER-INSTRUCTIONS.md')
+        baseline=ROOT/'firmware/gift-preview/web-prototype-3'
+        baseline_meta=json.loads((baseline/'release.json').read_text())
+        baseline_image=(baseline/'firmware.bin').read_bytes()
+        assert manifest(baseline_image,baseline_meta['version'],baseline_meta['build'])==baseline_meta
+        assert baseline_meta['sha256']=='c7b3b8546a7c15f4f51d727ae01437f8dbf7fde128a6fd67882ab9cfbaad29c2'
+        for name in ('firmware.bin','release.json'):archive.write(baseline/name,'known-good/'+name)
     files = sorted(path for path in folder.iterdir() if path.is_file() and path.name != 'SHA256SUMS')
     (folder/'SHA256SUMS').write_text(''.join(hashlib.sha256(path.read_bytes()).hexdigest()+'  '+path.name+'\n' for path in files))
     return value
