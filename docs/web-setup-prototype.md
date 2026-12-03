@@ -44,6 +44,26 @@ Monke/Pine Grove preferences survived. The final preview also moves the header
 button beside the battery indicator. Mac ownership and browser transfer proof
 remain required; Python maker transfers do not satisfy browser update acceptance.
 
+Final maker check: 0.2.2 `web-prototype-3` started and confirmed in app1; the
+other slot contains confirmed management-capable 0.2.1. Settings/readback,
+bad-setting rejection, scene exclusion, pinned/unbound pre-open exclusion,
+Done/live scene/live-flash rejection and rearm all passed on the actual device.
+It is left in Web setup for the Mac check. Firmware size 3,222,592 bytes, SHA-256
+`c7b3b8546a7c15f4f51d727ae01437f8dbf7fde128a6fd67882ab9cfbaad29c2`.
+
+Candidate [0.2.0a3](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a3)
+passed [Python 3.14 and native Apple-silicon CI](https://github.com/giosch/agent-pets/actions/runs/47131337030),
+including the installed versioned runtime, native imports, real launchd PID and
+cleanup. CI explicitly did not test physical hardware or TCC permissions. Wheel
+SHA-256 `4b759136f7e809ed636b710621c155af9fbeee61d08e27104ff80b7e177664ab`.
+
+The [versioned preview](https://pets.giosch.com/device/releases/web-prototype-3/)
+and [copy page](https://pets.giosch.com/test/) are deployed. HTTPS UI/modules,
+manifest and complete image were byte-checked against the identical bundle inside
+the wheel. Prototype 1's offline cache was reopened with its local server stopped;
+Mac offline update acceptance remains pending. The root welcome/download rollout,
+production lifecycle and gift promotion remain later gates.
+
 1. Maker provisions the management-capable image without erasing preferences/bonds.
    Capture both OSes' product/serial/VID/PID and canonical device_info across modes.
 2. Install the latest candidate using the test page's copy button. Use its bounded arm/open
