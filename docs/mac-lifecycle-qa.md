@@ -1,6 +1,6 @@
 # On-demand companion: Mac QA
 
-Gate 3 of the [accepted plan](macos-python-plan.md). Candidate **0.2.0a4** replaces
+Gate 3 of the [accepted plan](macos-python-plan.md). Candidate **0.2.0a4** replaced
 the 15-minute preflight with the gift's on-demand lifecycle. Firmware stays at
 **0.2.2 web-prototype-3** for this gate. This is a test release; firmware update
 failure testing and final gift promotion still follow.
@@ -20,9 +20,10 @@ compatibility aliases. Installed hooks and runtime paths keep working.
 
 ## Install and connect
 
-Use [the Mac test page](https://pets.giosch.com/test/) in Chrome. Its Copy install
-command pins the wheel and SHA-256. Check that the page says **on-demand test**
-and **0.2.0a4** before installing; an older cached page installs the old preflight.
+Use [the Mac test page](https://pets.giosch.com/test/?v=0.2.0a5) in Chrome. Its Copy
+install command pins the wheel and SHA-256. The current naming cleanup is
+**0.2.0a5**; the five-step physical Mac test passed with **0.2.0a4**. Install the
+version on the page before using its copied controls.
 
 - [ ] Record Mac model/chip: ______ macOS: ______ Chrome: ______ Python: ______.
 - [ ] Connect USB, copy/paste the command into Terminal and press Return. No sudo,
@@ -106,6 +107,15 @@ The same build passed **110 Python tests** and **8 browser protocol tests**.
 The wheel SHA-256 is
 `173a118559a112b15c8cfe3982745ffd2723be7c41166554f2e585e2a1d702b8`.
 [Published artifact and reports](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a4).
+
+Candidate **0.2.0a5**, commit `dcd5a37ec653aad19ba97435793a22abc6bc46be`, adds
+the direct CLI commands and opens Connections after the welcome page. Native
+Intel smoke passed using the actual public CLI for pause, resume, retry and
+uninstall, plus the same lifecycle/failure checks above.
+[CI and native report](https://github.com/giosch/agent-pets/actions/runs/47149764201).
+Its SHA-256 is `0ddf4982a8776f10175838578b9b3d7df342fe61ecc1795a30a4ce5b4a0ba279`.
+[Current artifact](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a5).
+Physical acceptance is recorded for a4; the cleanup release is a separate build.
 
 That Intel result does **not** establish Apple-silicon native library compatibility,
 physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the
