@@ -1,0 +1,36 @@
+name: Companion website
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['site/**', 'tools/build_site.py', 'host/agent_pets_habitat/companion_release.py', '.github/workflows/site-pages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: companion-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build current welcome page
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/build_site.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-output
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

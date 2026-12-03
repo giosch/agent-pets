@@ -13,7 +13,6 @@ import time
 from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .adapters import Signal
 from .model import Habitat
 from .themes import POSES, Themes
 
@@ -47,10 +46,6 @@ class HabitatServer(ThreadingHTTPServer):
             with self.inbox_lock:
                 if not self.accept_drains:return
                 drain(self.directory, self.habitat)
-                if (self.directory / "mac-preflight.json").is_file() and not (self.directory / "demand.json").is_file():
-                    from .mac_preflight import record_events
-                    with self.habitat.lock:
-                        record_events(self.directory, self.habitat.last_events)
 
     def service_actions(self):
         companion = getattr(self, 'companion', None)
@@ -107,18 +102,19 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/v1/snapshot":
             self._send(json.dumps(self.server.habitat.snapshot()).encode(), "application/json")
         elif url.path == "/v1/connections" and self.server.directory and not self.server.demo:
-            from .desktop import integration, login
-            from .installation import installed_version
+            from .control import integration
+            from importlib.metadata import version, PackageNotFoundError
             from .adapters import SOURCES
             host = self.server
             with host.habitat.lock:
                 count = len(host.habitat.listeners)
                 last = dict(host.habitat.last_events)
             on_demand = (host.directory / "demand.json").is_file()
-            preflight = (host.directory / "mac-preflight.json").is_file() and not on_demand
-            data = {"displays": count, "login": False if preflight or on_demand else login(host.directory),
+            try: installed = version("agent-pets-habitat")
+            except PackageNotFoundError: installed = None
+            data = {"displays": count,
                     "on_demand":on_demand,
-                    "preflight": preflight, "version": installed_version(),
+                    "version": installed,
                     "setup_complete": (host.directory / "setup-complete").exists(),
                     "device": host.companion.snapshot() if hasattr(host, "companion") else {},
                     "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
@@ -168,8 +164,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.habitat.unsubscribe(queue)
 
     def _manage(self):
-        from .desktop import codex_trust, login, probe
-        from .installation import check_updates, uninstall_from_settings
+        from .control import codex_trust, probe
         from .hooks import configure
         host = self.server
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -188,16 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action=="stop":
                     from .demand import stop_ingress
                     stop_ingress(host.directory,paused=True)
-            if (host.directory / "mac-preflight.json").is_file() and not (host.directory / "demand.json").is_file():
-                if action not in {"install", "remove", "probe", "trust", "device-pair", "device-find", "stop"}:
-                    raise ValueError("This action is disabled in the bounded Mac preflight")
-                if action == "stop":
-                    from .mac_preflight import atomic, gate, read
-                    with gate(host.directory):
-                        config = read(host.directory / "mac-preflight.json", {})
-                        config["enabled"] = False
-                        config["registering"] = False
-                        atomic(host.directory / "mac-preflight.json", config)
+            if action in {"login", "uninstall", "device-update"}:
+                raise ValueError("Use companion commands; display updates use pets.giosch.com")
             with host.settings_lock:
                 result = {}
                 if action in {"install", "remove", "probe"} and source in {"claude", "codex"}:
@@ -207,18 +194,14 @@ class Handler(BaseHTTPRequestHandler):
                         result["verified"] = probe(source, host.directory)
                 elif action == "trust":
                     result["trust"] = codex_trust(host.directory)
-                elif action == "login" and isinstance(data.get("enabled"), bool):
-                    result["login"] = login(host.directory, data["enabled"])
-                elif action == "uninstall" and isinstance(data.get("purge"), bool):
-                    uninstall_from_settings(host.directory, data["purge"])
                 elif action == "updates":
                     if (host.directory/'demand.json').is_file():
                         from .companion_release import check
                         from .demand import config
                         result=check(config(host.directory)['version'])
-                    else:result = check_updates()
-                elif action in {"device-update", "device-pair", "device-find"}:
-                    host.companion.request({"device-update":"update", "device-pair":"pair", "device-find":"find"}[action])
+                    else:raise ValueError("Standalone host: update its Python installation explicitly")
+                elif action in {"device-pair", "device-find"}:
+                    host.companion.request({"device-pair":"pair", "device-find":"find"}[action])
                 elif action == "finish":
                     if (host.directory/"demand.json").is_file():
                         from .demand import config,atomic,gate
@@ -230,11 +213,7 @@ class Handler(BaseHTTPRequestHandler):
                             atomic(host.directory/"demand.json",settings)
                         (host.directory/"setup-complete").touch()
                         self._send(b"{}","application/json");return
-                    from .companion import FIRMWARE
-                    if hasattr(host, "companion") and (host.companion.saved.get("unit") or FIRMWARE.exists()):
-                        host.companion.request("finish")
-                    else:
-                        (host.directory / "setup-complete").touch()
+                    (host.directory / "setup-complete").touch()
                 elif action == "stop":
                     host.intentional_shutdown=True
                     self._send(b"{}", "application/json")
@@ -252,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/manage" and self.server.directory and not self.server.demo:
             self._manage()
             return
-        if self.path not in {"/internal/activity", "/internal/drain", "/internal/stop", "/internal/ping"} or self.server.demo:
+        if self.path not in {"/internal/drain", "/internal/stop", "/internal/ping"} or self.server.demo:
             self.send_error(404)
             return
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -278,20 +257,3 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send(b"", "application/json", 204)
             return
-        try:
-            length = int(self.headers.get("Content-Length", ""))
-            if not 0 < length <= 16384 or self.headers.get_content_type() != "application/json":
-                raise ValueError
-            signal = Signal(**json.loads(self.rfile.read(length)))
-        except (TypeError, ValueError):
-            self.send_error(400)
-            return
-        try:
-            if self.server.directory and (self.server.directory/"demand.json").is_file():
-                from .demand import enqueue_signal
-                enqueue_signal(self.server.directory,signal)
-            else:self.server.habitat.apply(signal)
-        except OSError:
-            self.send_error(503, "Could not persist session")
-            return
-        self._send(b"", "application/json", 204)

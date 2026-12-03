@@ -9,7 +9,7 @@ import sys
 import threading
 import webbrowser
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 from agent_pets_habitat.adapters import SOURCES
 
 
@@ -90,24 +90,15 @@ def main():
     parser.add_argument("--state-dir", type=Path,
                         default=Path(os.environ.get("AGENT_PETS_HOME", Path.home() / ".agent-pets" / "habitat")))
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
-    launcher = commands.add_parser("launch", help="Open the installed desktop habitat")
+    launcher = commands.add_parser("launch", help="Open the standalone browser habitat")
     launcher.add_argument("--background", action="store_true")
     commands.add_parser("stop", help="Stop this user’s live host")
-    commands.add_parser("unregister", help="Remove installed hooks and sign-in startup")
-    setup = commands.add_parser("desktop-install", help="Install or update this bundled desktop release")
+    commands.add_parser("unregister", help="Remove this standalone profile’s hooks")
+    setup = commands.add_parser("setup", help="Install and set up the Mac companion")
     setup.add_argument("--no-open", action="store_true")
-    preflight = commands.add_parser("setup", help="Install and set up Agent Pets")
-    mode=preflight.add_mutually_exclusive_group()
-    mode.add_argument("--preflight", action="store_true",
-                           help="Use the isolated, 15-minute Mac feasibility profile")
-    mode.add_argument("--gift",action="store_true",help=argparse.SUPPRESS)
-    preflight.add_argument("--no-open",action="store_true")
-    preflight.add_argument("--sha256", help="Pinned wheel SHA-256 from the candidate's install command")
+    setup.add_argument("--sha256", help="Pinned wheel SHA-256 from the install command")
     update = commands.add_parser("update", help="Update the companion from the accepted release channel")
     update.add_argument("--check",action="store_true",help="Check for a newer release without installing it")
-    probe = commands.add_parser("mac-preflight", help="Inspect or remove the managed-Mac feasibility candidate")
-    probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
-    commands.add_parser("mac-preflight-worker")
     companion_actions={"status":"Show companion status without starting it",
         "pause":"Pause Agent Pets and prevent automatic activation",
         "resume":"Resume Agent Pets after a pause", "retry":"Retry a failed companion activation",
@@ -116,10 +107,6 @@ def main():
     for action,description in companion_actions.items():commands.add_parser(action,help=description)
     demand_worker=commands.add_parser("demand-worker")
     demand_worker.add_argument("--attempt",required=True,type=Path)
-    commands.add_parser("rollback-desktop", help="Restore the previous installed release")
-    uninstall = commands.add_parser("uninstall-desktop", help="Uninstall the desktop app")
-    uninstall.add_argument("--purge-data", action="store_true", help="Also erase saved sessions and installed packs")
-    uninstall.add_argument("--choose-data", action="store_true", help="Ask whether to keep saved habitat data")
     commands.add_parser("self-test", help="Verify the bundled runtime and artwork")
     web_setup = commands.add_parser("web-setup", help="Serve the bundled USB settings/updater page offline")
     web_setup.add_argument("--port", type=int, default=0)
@@ -148,17 +135,6 @@ def main():
     install = commands.add_parser("install-pack", help="Install a pack for the browser renderer")
     install.add_argument("archive", type=Path)
     argv=sys.argv[1:]
-    command_index=0
-    while command_index<len(argv):
-        if argv[command_index]=="--state-dir":command_index+=2
-        elif argv[command_index].startswith("--state-dir="):command_index+=1
-        else:break
-    # Existing installation instructions remain valid without advertising the old namespace.
-    if command_index<len(argv) and argv[command_index]=="gift":
-        if command_index+1==len(argv):parser.error("Specify a companion command, such as status or settings")
-        argv=argv[:command_index]+argv[command_index+1:]
-        if argv[command_index] not in companion_actions and argv[command_index] not in {"-h","--help"}:
-            parser.error("Unknown companion command")
     args = parser.parse_args(argv)
     directory = args.state_dir.expanduser().resolve()
     if args.command=="update":
@@ -168,19 +144,11 @@ def main():
         from agent_pets_habitat.demand_worker import worker
         worker(directory,args.attempt)
     elif args.command in companion_actions:
-        from agent_pets_habitat.gift_install import command
+        from agent_pets_habitat.installer import command
         command(args.command)
-    elif args.command=="setup" and not args.preflight:
-        from agent_pets_habitat.gift_install import setup as setup_gift
-        setup_gift(args.sha256,no_open=args.no_open)
-    elif args.command in {"setup", "mac-preflight", "mac-preflight-worker"}:
-        from agent_pets_habitat import mac_preflight
-        if args.command == "setup":
-            mac_preflight.setup(args.sha256)
-        elif args.command == "mac-preflight-worker":
-            mac_preflight.worker(directory)
-        else:
-            mac_preflight.command(args.action)
+    elif args.command == "setup":
+        from agent_pets_habitat.installer import setup
+        setup(args.sha256, no_open=args.no_open)
     elif args.command == "web-setup":
         from agent_pets_habitat.web_setup import serve as serve_web_setup
         serve_web_setup(args.port)
@@ -190,25 +158,6 @@ def main():
     elif args.command == "serial-display":
         from agent_pets_habitat.serial_display import run
         run(args.port, directory, args.url)
-    elif args.command == "desktop-install":
-        from agent_pets_habitat.installation import activate, installer_payload
-        if not getattr(sys, "frozen", False):
-            parser.error("Run the downloaded desktop installer")
-        activate(installer_payload(sys.executable), directory, not args.no_open)
-    elif args.command == "rollback-desktop":
-        from agent_pets_habitat.installation import rollback
-        rollback(directory)
-    elif args.command == "uninstall-desktop":
-        from agent_pets_habitat.installation import uninstall
-        purge = args.purge_data
-        if args.choose_data and os.name == "nt":
-            import ctypes
-            choice = ctypes.windll.user32.MessageBoxW(None, "Keep saved sessions, preferences and artwork for a future install?\n\nYes keeps your data. No erases it. Cancel keeps Agent Pets installed.",
-                                                       "Uninstall Agent Pets Habitat", 0x23)
-            if choice == 2:
-                return
-            purge = choice == 7
-        uninstall(directory, purge)
     elif args.command == "self-test":
         import sqlite3
         from agent_pets_habitat.themes import Themes
@@ -216,7 +165,7 @@ def main():
         with sqlite3.connect(":memory:") as db:
             db.execute("SELECT 1")
         if ("character", "clawd") not in Themes(directory / "packs").packs or not (WEB / "connections.js").is_file():
-            raise RuntimeError("Missing desktop resources")
+            raise RuntimeError("Missing habitat resources")
         from agent_pets_habitat.web_setup import ASSETS, verify_bundle
         if ASSETS.is_dir():
             verify_bundle()
@@ -233,17 +182,16 @@ def main():
                 import bleak.backends.corebluetooth.client
                 import bleak.backends.corebluetooth.scanner
     elif args.command in {None, "launch"}:
-        from agent_pets_habitat.desktop import launch
+        from agent_pets_habitat.control import launch
         launch(directory, getattr(args, "background", False))
     elif args.command == "stop":
-        from agent_pets_habitat.desktop import control
+        from agent_pets_habitat.control import control
         control(directory, "stop")
     elif args.command == "unregister":
-        from agent_pets_habitat.desktop import control, login
+        from agent_pets_habitat.control import control
         from agent_pets_habitat.hooks import configure
         for source in SOURCES:
             configure(source, directory, remove=True)
-        login(directory, False)
         control(directory, "stop")
     elif args.command == "serve":
         serve(args, directory)

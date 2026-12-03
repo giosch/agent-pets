@@ -1,5 +1,5 @@
-#include "gift_link.h"
-#include "gift_build.h"
+#include "management_link.h"
+#include "build_info.h"
 #include "pet_usb.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>

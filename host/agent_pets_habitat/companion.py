@@ -1,17 +1,16 @@
-"""One host-owned display connection and an offline, app-only firmware updater."""
+"""One host-owned live display connection; browser owns device management."""
 import asyncio
-import base64
+import secrets
 from contextlib import suppress
 import hashlib
 import json
 from pathlib import Path
 from queue import Empty, Queue
-import secrets
 import sys
 import threading
 import time
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 from .serial_display import DisplayState, DisplayUpdates, is_software_cdc, is_web_setup_port, port_unit
 
 BOARD = "es3c35p"
@@ -54,7 +53,7 @@ class USBLink:
             self.close()
             raise
 
-    def command(self, record, event, timeout=2, expected_offset=None):
+    def command(self, record, event, timeout=2):
         wire = json.dumps(record, separators=(",", ":")).encode() + b"\n"
         if len(wire) > 4096 or self.device.write(wire) != len(wire):
             raise OSError("Incomplete USB command")
@@ -67,10 +66,6 @@ class USBLink:
                 continue
             if reply.get("event") != event:
                 continue
-            if "transfer" in record and reply.get("transfer") != record["transfer"]:
-                continue
-            if expected_offset is not None and reply.get("ok") is not False and reply.get("offset") != expected_offset:
-                continue  # Ignore delayed duplicate ACKs from the prior chunk.
             if reply.get("ok") is False:
                 raise ValueError(reply.get("error") or "Display rejected command")
             return reply
@@ -90,42 +85,6 @@ class USBLink:
         self.device.close()
 
 
-def transfer_firmware(link, manifest, data, stop, progress):
-    """Never erase data/bootloader or select a firmware slot from the PC."""
-    if link.info["board"] != manifest["board"] or link.info["layout"] != manifest["layout"]:
-        raise ValueError("This firmware belongs to a different display layout")
-    transfer = secrets.token_hex(16)
-    started = False
-    try:
-        link.command({"type": "fw_begin", "transfer": transfer,
-                      **{k: manifest[k] for k in ("board", "layout", "version", "size", "sha256")}}, "fw_begin")
-        started = True
-        for offset in range(0, len(data), 1024):
-            if stop.is_set():
-                raise OSError("Update cancelled; reconnect USB and retry")
-            chunk = data[offset:offset+1024]
-            record = {"type": "fw_chunk", "transfer": transfer, "offset": offset,
-                      "data": base64.b64encode(chunk).decode("ascii")}
-            for attempt in range(3):
-                try:
-                    ack = link.command(record, "fw_chunk", expected_offset=offset+len(chunk))
-                    if ack.get("offset") != offset + len(chunk):
-                        raise ValueError("Unexpected firmware acknowledgement")
-                    break
-                except TimeoutError:
-                    if attempt == 2:
-                        raise
-            progress(round(100 * (offset + len(chunk)) / len(data)))
-        # A lost final ACK is resolved by identifying the rebooted display.
-        with suppress(TimeoutError, OSError):
-            link.command({"type": "fw_finish", "transfer": transfer}, "fw_finish")
-    except BaseException:
-        if started:
-            with suppress(Exception):
-                link.command({"type": "fw_abort", "transfer": transfer}, "fw_abort", timeout=1)
-        raise
-
-
 class Companion:
     def __init__(self, habitat, directory):
         self.habitat, self.directory = habitat, directory
@@ -139,7 +98,6 @@ class Companion:
         except (OSError, ValueError):
             self.saved = {}
         self.thread = None
-        self.pending_update = None
         self.wireless_until = 0
         self.loop = self.task = None
         self.allow_probe = False
@@ -150,14 +108,6 @@ class Companion:
     def snapshot(self):
         with self.lock:
             result = dict(self.status)
-        try:
-            manifest, _ = firmware_payload()
-            result["available_firmware"] = manifest["version"]
-            different = result.get("firmware") != manifest["version"] or result.get("build") != manifest.get("build")
-            result["can_update"] = (result.get("transport") == "USB" and different and result["state"] == "connected"
-                                    and result.get("capabilities", {}).get("web_setup") != 1)
-        except (OSError, ValueError, KeyError):
-            result["can_update"] = False
         return result
 
     def set_status(self, **fields):
@@ -196,15 +146,11 @@ class Companion:
         if action == "find":
             self.allow_probe = True
             return
+        if action != "pair":
+            raise ValueError("Display management uses Settings → Web setup and pets.giosch.com")
         state = self.snapshot()
-        if state["state"] == "updating":
-            raise ValueError("Wait for the display update to finish")
-        if action in {"update", "pair"} and state.get("transport") != "USB":
+        if state.get("transport") != "USB" or state["state"] != "connected":
             raise ValueError("Connect your pet with a USB data cable first")
-        if action == "update" and state.get("capabilities", {}).get("web_setup") == 1:
-            raise ValueError("On your pet, open Settings → Web setup, then update at pets.giosch.com")
-        if action == "finish" and state["state"] != "connected":
-            raise ValueError("Connect your pet before finishing setup")
         self.actions.put(action)
 
     def find_usb(self):
@@ -309,7 +255,7 @@ class Companion:
                 try:
                     now = time.monotonic()
                     # The backend drops slow subscribers instead of blocking hooks.
-                    # A long firmware transfer or OS discovery can fill the queue.
+                    # OS discovery can fill the queue.
                     with self.habitat.lock:
                         subscribed = messages in self.habitat.listeners
                     if not subscribed:
@@ -323,33 +269,15 @@ class Companion:
                     with suppress(Empty):
                         action = self.actions.get_nowait()
                     if action:
-                        if not link or (action != "finish" and link.kind != "USB"):
+                        if not link or link.kind != "USB":
                             raise ValueError("Reconnect USB and try again")
-                        if action == "update":
-                            manifest, data = firmware_payload()
-                            self.set_status(state="updating", message="Updating your pet. Keep USB connected.", progress=0)
-                            transfer_firmware(link, manifest, data, self.stop_event,
-                                              lambda p: self.set_status(progress=p))
-                            self.pending_update = (link.info["unit"], manifest["version"], manifest.get("build"), time.monotonic()+45)
-                            await disconnect()
-                            next_probe = time.monotonic()+1
-                            self.set_status(state="restarting", transport=None, message="Waiting for your pet to restart")
-                            continue
                         if action == "pair":
                             link.command({"type": "ble_pair"}, "ble_pair")
                             self.saved["wireless"] = True
                             write_json_atomic(self.saved_path, self.saved)
                             self.wireless_until = now+120
                             await disconnect()
-                            self.set_status(state="pairing", transport=None, message="Choose Agent Pets in your Mac’s Bluetooth settings")
-                        elif action == "finish":
-                            if link.kind == "USB":
-                                link.command({"type": "setup_complete"}, "setup_complete")
-                            else:
-                                sequence = sequence % 0xffffffff+1
-                                await send_record(link, b'{"version":1,"type":"setup_complete"}', sequence)
-                            (self.directory / "setup-complete").touch()
-                            await disconnect()
+                            self.set_status(state="pairing", transport=None, message="Choose Agent Pets in your Macâ€™s Bluetooth settings")
                     if now >= next_probe:
                         next_probe = now+2
                         if (not link or link.kind != "USB") and now >= self.wireless_until:
@@ -367,7 +295,7 @@ class Companion:
                                 if "capabilities" in link.info:
                                     self.saved["capabilities"] = link.info["capabilities"]
                                 write_json_atomic(self.saved_path, self.saved)
-                        if not link and not self.pending_update and not self.web_setup_present:
+                        if not link and not self.web_setup_present:
                             link, context = await self.bluetooth()
                         if not link and self.web_setup_present:
                             self.set_status(state="web_setup", transport=None,
@@ -375,21 +303,7 @@ class Companion:
                         if link:
                             info = link.info if link.kind == "USB" else {"unit": self.saved["unit"]}
                             message = "Connected by USB" if link.kind == "USB" else "Connected by Bluetooth"
-                            if self.pending_update and link.kind == "USB":
-                                unit, version, build, deadline = self.pending_update
-                                if info["unit"] != unit or info.get("firmware") != version or info.get("build") != build:
-                                    await disconnect()
-                                    if time.monotonic() > deadline:
-                                        self.pending_update = None
-                                        raise ValueError("The expected firmware did not start; previous firmware may have been restored")
-                                    await asyncio.sleep(.2)
-                                    continue
-                                self.pending_update = None
-                                message = "Display updated successfully"
                             self.set_status(state="connected", transport=link.kind, message=message, **info)
-                    if self.pending_update and now > self.pending_update[3]:
-                        self.pending_update = None
-                        raise TimeoutError("Could not confirm the update. Connect USB and check the display.")
                     if link:
                         record = updates.next_record(state, now)
                         if record:
@@ -400,10 +314,6 @@ class Companion:
                                 else:
                                     await send_record(link, record, sequence)
                                 updates.accepted(state)
-                                if (self.directory / "mac-preflight.json").is_file():
-                                    from .mac_preflight import record_ack
-                                    with suppress(OSError):
-                                        record_ack(self.directory, link.kind)
                             except RecordRejected:
                                 if not updates.resync_after_rejection():
                                     raise

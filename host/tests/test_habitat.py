@@ -17,7 +17,7 @@ from agent_pets_habitat.themes import Themes, install_pack
 
 class HabitatTests(unittest.TestCase):
     def test_changed_codex_hooks_are_reported_for_review(self):
-        from agent_pets_habitat.desktop import codex_trust
+        from agent_pets_habitat.control import codex_trust
         from agent_pets_habitat.hooks import config_path, expected_handler
         state = Path("test-habitat-state")
         handler = expected_handler("codex", state)
@@ -26,8 +26,8 @@ class HabitatTests(unittest.TestCase):
         reply = {"id": 2, "result": {"data": [{"hooks": [hook]}]}}
         process = SimpleNamespace(stdin=io.StringIO(), stdout=io.StringIO(json.dumps(reply) + "\n"),
                                   kill=lambda: None)
-        with patch("agent_pets_habitat.desktop.shutil.which", return_value="codex"), \
-             patch("agent_pets_habitat.desktop.subprocess.Popen") as start:
+        with patch("agent_pets_habitat.control.shutil.which", return_value="codex"), \
+             patch("agent_pets_habitat.control.subprocess.Popen") as start:
             start.return_value.__enter__.return_value = process
             self.assertEqual(codex_trust(state), "review")
 

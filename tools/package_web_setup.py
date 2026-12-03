@@ -12,7 +12,7 @@ UI=("index.html","app.css","app.mjs","protocol.mjs","sw.mjs")
 
 def package(firmware, out):
     meta=json.loads((firmware/"release.json").read_text())
-    from build_gift_firmware import manifest
+    from build_firmware import manifest
     data=(firmware/"firmware.bin").read_bytes()
     if manifest(data,meta["version"],meta["build"]) != meta:
         raise ValueError("Release metadata and image differ")

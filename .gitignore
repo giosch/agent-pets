@@ -1,72 +1,25 @@
-.superpowers/
-.worktrees/
-
-# ESP-IDF
-bsp/esp-idf/
-.espressif/
-firmware/.envrc
-host/.envrc
-
-# Firmware build artifacts
-firmware/build/
-firmware/test/test_notification
-firmware/test/test_config_store
-firmware/sdkconfig
-firmware/sdkconfig.old
-firmware/managed_components/
-firmware/dependencies.lock
-
-# Python
-host/venv/
-host/.venv/
-host/.direnv/
-*.pyc
+# Python and local development
 __pycache__/
+*.pyc
 .pytest_cache/
-
-# py2app build artifacts
-host/build/
-host/dist/
-host/.eggs/
-
-# Simulator build artifacts
-simulator/build/
-simulator/build-static/
-
-# Firmware test binaries
-firmware/test/test_rle_decode
-
-# Screenshots
-shots/
-
-# Debug / scratch
-.debug/
-/site-output/
-/gift-firmware/
-/installers/
-
-# Asset sources (binary, not code)
-*.piskel
-clawd0.png
-
-# IDE / tooling caches
-firmware/.cache/
+.venv/
+*.egg-info/
+/dist/
+/build/
+/.debug/
+/local/
 .DS_Store
 
-# Misc
-firebase-debug.log
-host/agent_pets_menubar/_version_info.py
-
-# Claude Code local state — ignore worktrees/settings/tool-generated skills,
-# but track authored project skills (e.g. .claude/skills/releasing).
-.claude/*
-!.claude/skills/
-
-# One-off / personal docs
-gifs/
-docs/master/
-docs/posts/
-docs/claude_hooks_integration_plan.md
-docs/hooks_reference.md
-assets/svg-animations/prompts/
-local/
+# Generated release outputs (current source art/headers remain tracked)
+/compiled-firmware/
+/companion-release/
+/site-output/
+/host/agent_pets_habitat/firmware/
+/host/agent_pets_habitat/web_setup_assets/
+/site/device/releases/
+node_modules/
+/*-ci.json
+/demand-ci-profiles/
+/site-desktop.png
+/site-mobile.png
+/companion-connections.png

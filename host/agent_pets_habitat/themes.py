@@ -2,15 +2,14 @@
 import io
 import json
 import re
-import sys
 from xml.etree import ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 
-ASSETS = (Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]) / "assets"
+ASSETS = Path(__file__).resolve().parents[2] / "assets"
 if Path(__file__).with_name("assets").is_dir():
     ASSETS = Path(__file__).with_name("assets")
 SLUG = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")

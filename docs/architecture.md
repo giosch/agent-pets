@@ -1,0 +1,39 @@
+# Architecture
+
+## Components and data flow
+
+Local Claude Code and Codex command hooks normalize observed activity into a durable per-profile SQLite inbox. The Python companion drains it through one state writer, reconciles process evidence, and publishes versioned session snapshots and live events. The S3 renderer and browser choose their poses from the same activity vocabulary. Prompts, commands, diffs, and tool results are not display content. Session titles come from local agent metadata.
+
+The model tracks stable session identity/palette order, active tools/helpers, attention, observed activity age and genuine reported progress counts. Attention gets priority among three visible pets; overflow represents other sessions. Reconnect starts from a complete snapshot, without replaying transient reactions.
+
+## On-demand Mac lifecycle
+
+The installed companion targets Apple silicon, macOS 15+, existing uv and Python 3.14. Hooks durably enqueue before requesting activation. The first demand each GUI login registers a launchd job stored outside automatic LaunchAgents discovery. QueueDirectories demand starts the worker; there is no RunAtLoad, unconditional KeepAlive, login-started worker, or permanent watchdog.
+
+Producer/exit and activation gates, a singleton writer lock, generation-scoped markers and replay checkpoints protect concurrent first hooks, shutdown, pause, upgrades, and rollback. Any hook reconciles all sessions but refreshes only its own evidence. Exact dedicated owner identity can pin a quiet session. Shared IDE process existence does not prove a particular chat remains open.
+
+Unverified sessions park after five awake minutes ready or sixty awake minutes working/waiting. Parking preserves state for the next own event. Sleep, browser polls and unrelated hooks do not consume or reset these budgets. Previous-login state is parked before publication. After the final session/explicit hold ends, a sixty-second grace and final locked check precede intentional rest and handle teardown. Missing hardware does not extend lifetime. Setup and explicit settings have fifteen-minute holds.
+
+Three unhealthy starts in five minutes stop retries; starts are throttled by ten seconds, with a twenty-second local startup deadline. Failed demand retains events. Retry or fresh demand after cooldown recovers. Pause prevents relaunch, and uninstall gates delayed hooks. Staged versioned environments are self-tested before an atomic runtime switch; journals compensate interrupted changes and preserve hook groups belonging to others.
+
+Current installed paths remain `~/.agent-pets/gift` and `~/Library/Application Support/AgentPetsGift`; launchd label is `io.agentpets.gift`. Historical strings in ownership markers and journal fields are intentional installed contracts. Source modules use neutral names: installer, runtime, install_transaction, storage and control.
+
+## Device ownership and updating
+
+The companion owns the normal live USB/Bluetooth connection, prefers USB, and uses native vendor-defined HID with custom GATT fallback for wireless. Wireless enrollment requires explicit consent; the chosen unit cannot be silently replaced. Main-thread native discovery/teardown is required on macOS.
+
+First welcome enters Web setup. Later use Settings → Web setup on the pet, Connect on the website, then Done. A distinct management USB product string keeps the same VID/PID/unit identity. The companion excludes it before opening; firmware rejects live USB/Bluetooth scene writes throughout management. Done restores normal identity and a full live snapshot. Management survives update verification, with a safe on-device exit for an abandoned tab. Intentional rest is distinct from unexpected disconnect.
+
+The website's acknowledged A/B updater validates complete image, board, layout, size and digest before sending. It confirms the same unit and expected build after reboot. Versioned browser code, metadata and firmware are cached together and bundled identically in Python for offline Web setup. The public website has no localhost control bridge. ROM/erase-first flashing belongs only to maker provisioning/recovery.
+
+## Browser habitat boundary
+
+The demand worker serves the browser and the current model together. Connections → Open habitat opens its root renderer. An open browser tab does not extend worker lifetime. Each worker starts on an ephemeral port; an older tab retries its old address and shows Reconnecting after a new worker gets a different port. Browser appearance is origin-local, so preferences are also separate for a new port.
+
+Foreground `serve` is a distinct persistent development mode, starts a hardware companion, and defaults to `~/.agent-pets/habitat`. It has no Mac demand lifetime policy. Its commands, installed packs and profile do not automatically target the installed Mac companion. Use an explicit profile for standalone workflows. The renderer's built-ins include Clawd and Patch Fox; Monke is added explicitly by device export and can be installed as a browser pack.
+
+Existing foreground browser acceptance navigates explicitly to the new URL after restart. The website browser check uses a fixture server. Neither proves native demand-worker browser recovery. Launcher integration, automatic port rediscovery, appearance continuity and built-in artwork parity are deferred work, not claimed features of this cleanup.
+
+## Platform and client coverage
+
+The portable foreground model/browser and hooks run on Windows, macOS and Linux. The on-demand installed lifecycle is Mac-specific. Device USB/HID/GATT have platform adapters, but CI protocol checks do not substitute for each physical host's permissions and transport acceptance. Both agents' local CLI and desktop/editor clients are in scope; client-specific real-event coverage remains in the acceptance checklist. Remote/cloud agent integration is out of scope.

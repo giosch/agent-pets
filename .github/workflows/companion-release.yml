@@ -1,7 +1,7 @@
 name: Companion release
 on:
   push:
-    branches: [codex/companion-release]
+    branches: [master]
     tags: ['companion-v*']
   workflow_dispatch:
     inputs:
@@ -40,14 +40,14 @@ jobs:
           python -c 'from pathlib import Path; p=Path.home()/"Arduino/libraries/ES3C35P/library.properties"; p.write_text("name=ES3C35P\nversion=1.0.1\nauthor=Jason Bolbach\nmaintainer=Agent Pets\nsentence=Pinned board driver\nparagraph=ES3C35P driver\ncategory=Display\nurl=https://github.com/JasonBolbach/ES3C35P\narchitectures=esp32\nincludes=LGFX_ES3C35P.hpp\ndepends=LovyanGFX\n")'
       - name: Test and build matching release assets
         run: |
-          python -m pip install pytest build hatchling pyserial bleak hidapi
-          PYTHONPATH=host python -m pytest host/tests/test_gift_install.py host/tests/test_demand.py host/tests/test_lifetimes.py host/tests/test_mac_preflight.py host/tests/test_gift_companion.py host/tests/test_habitat.py host/tests/test_desktop.py host/tests/test_hid_lifecycle.py host/tests/test_hid_display.py host/tests/test_device_display.py host/tests/test_companion_release.py -q
+          python -m pip install -e '.[dev,usb,bluetooth,art]'
+          PYTHONPATH=host python -m pytest host/tests tools/monke/test_plate_review.py -q
           node --test site/device/protocol.test.mjs site/release.test.mjs
           version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then test "$GITHUB_REF_NAME" = "companion-v$version"; fi
-          python tools/build_gift_firmware.py --version "$version" --build-id "$GITHUB_SHA" --out compiled-firmware
+          python tools/build_firmware.py --version "$version" --build-id "$GITHUB_SHA" --out compiled-firmware
           python tools/package_companion.py prepare --firmware compiled-firmware
-          python -m build --wheel --no-isolation --outdir companion-release
+          python -m build --no-isolation --outdir companion-release
           python tools/package_companion.py finish --firmware compiled-firmware --out companion-release
       - uses: actions/upload-artifact@v4
         with:
@@ -75,7 +75,7 @@ jobs:
         run: |
           wheel=$(python -c 'from pathlib import Path; print(next(Path("companion-release").glob("*.whl")).resolve().as_uri())')
           uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
-          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
+          "$(uv tool dir)/agent-pets-habitat/bin/python" host/tests/native/smoke_python_demand.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -129,7 +129,7 @@ jobs:
           test "$(uname -m)" = arm64
           wheel=$(python -c 'from pathlib import Path; print(next(Path("companion-release").glob("*.whl")).resolve().as_uri())')
           uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
-          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
+          "$(uv tool dir)/agent-pets-habitat/bin/python" host/tests/native/smoke_python_demand.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -159,7 +159,7 @@ jobs:
         run: |
           cd release
           sha256sum --check SHA256SUMS
-          sha256sum *.whl *.json *.txt *.zip firmware.bin > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" ./*.whl ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for physical Apple-silicon Mac acceptance. Includes the companion, matching browser updater and firmware, checksums and maker recovery files. Native Intel CI is separate from target hardware acceptance. Setup: https://pets.giosch.com/?preview=1'
+          sha256sum *.whl *.tar.gz *.json *.txt *.zip firmware.bin > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./*.whl ./*.tar.gz ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for physical Apple-silicon Mac acceptance. Includes the companion, matching browser updater and firmware, checksums and maker recovery files. Native Intel CI is separate from target hardware acceptance. Setup: https://pets.giosch.com/?preview=1'
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
-          gh workflow run gift-pages.yml --repo "$GITHUB_REPOSITORY" --ref master
+          gh workflow run site-pages.yml --repo "$GITHUB_REPOSITORY" --ref master

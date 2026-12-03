@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'host'))
 from agent_pets_habitat.companion_release import validate, install_command
-from build_gift_firmware import manifest
+from build_firmware import manifest
 from package_web_setup import package
 
 
@@ -56,10 +56,10 @@ def finish(firmware, folder):
     with zipfile.ZipFile(folder/'maker-recovery.zip','w',zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(firmware.iterdir()):
             if path.is_file():archive.write(path,path.name)
-        archive.write(ROOT/'docs/gift-handover.md','MAKER-INSTRUCTIONS.md')
-        archive.write(ROOT/'docs/gift-handover.md','gift-handover.md')
+        archive.write(ROOT/'docs/recovery.md','MAKER-INSTRUCTIONS.md')
+        archive.write(ROOT/'docs/recovery.md','recovery.md')
         archive.write(ROOT/'docs/companion-release.md','companion-release.md')
-        baseline=ROOT/'firmware/gift-preview/web-prototype-3'
+        baseline=ROOT/'firmware/recovery/es3c35p-ab4m-v1'
         baseline_meta=json.loads((baseline/'release.json').read_text())
         baseline_image=(baseline/'firmware.bin').read_bytes()
         assert manifest(baseline_image,baseline_meta['version'],baseline_meta['build'])==baseline_meta

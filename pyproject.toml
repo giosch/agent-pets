@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-pets-habitat"
-version = "0.3.0"
-description = "A local browser pet habitat for Claude Code and Codex"
+version = "0.3.1"
+description = "ESP32-S3 pet display companion and local browser habitat for Claude Code and Codex"
 readme = "README.md"
 requires-python = ">=3.10"
 license-files = ["LICENSE"]
@@ -14,21 +14,26 @@ license-files = ["LICENSE"]
 usb = ["pyserial>=3.5,<4"]
 bluetooth = ["bleak>=3.1,<4", "hidapi>=0.15,<0.16"]
 
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "build>=1.2,<2", "hatchling>=1.26,<2"]
+art = ["Pillow>=13,<14", "playwright>=1.50,<2"]
+
 [project.scripts]
 agent-pets = "agent_pets_habitat.cli:main"
 
+[tool.hatch.build]
+# Release staging stays out of Git but must ship in both wheel and sdist.
+artifacts = ["/host/agent_pets_habitat/firmware/**", "/host/agent_pets_habitat/web_setup_assets/**"]
+
 [tool.hatch.build.targets.sdist]
-include = ["/host/habitat.py", "/host/agent_pets_habitat", "/host/agent_pets_daemon/__init__.py",
-           "/host/agent_pets_daemon/protocol.py", "/host/agent_pets_daemon/session_store.py",
-           "/assets/habitat", "/assets/svg-animations"]
+include = ["/host/habitat.py", "/host/agent_pets_habitat", "/assets/habitat", "/assets/svg-animations", "/README.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["host/agent_pets_habitat"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "host/habitat.py" = "agent_pets_habitat/cli.py"
-"host/agent_pets_daemon/__init__.py" = "agent_pets_daemon/__init__.py"
-"host/agent_pets_daemon/protocol.py" = "agent_pets_daemon/protocol.py"
-"host/agent_pets_daemon/session_store.py" = "agent_pets_daemon/session_store.py"
 "assets/habitat" = "agent_pets_habitat/assets/habitat"
 "assets/svg-animations" = "agent_pets_habitat/assets/svg-animations"
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

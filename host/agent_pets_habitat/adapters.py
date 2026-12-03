@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from agent_pets_daemon.protocol import ASK_USER_QUESTION_TOOL, hook_payload_to_daemon_message
+from agent_pets_habitat.claude_hooks import ASK_USER_QUESTION_TOOL, normalize_claude_hook
 
 SOURCES = ("claude", "codex")
 COMMON_HOOKS = (
@@ -161,7 +161,7 @@ def normalize(source: str, hook: dict) -> Signal | None:
         return None
     if source == "claude":
         # Share the board adapter’s event filtering, including the idle_prompt matcher.
-        message = hook_payload_to_daemon_message(hook)
+        message = normalize_claude_hook(hook)
         if message is None:
             return None
         session = message["session_id"]

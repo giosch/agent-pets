@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-03",
+  "version": "0.3.1",
+  "status": "unpublished cleanup; no release or hardware writes",
+  "source_base": "140fb014b5d456a8fcc2064736e36573e65a8ed2",
+  "worktree_changes": true,
+  "python": {
+    "passed": 214,
+    "skipped": 1,
+    "subtests_passed": 4,
+    "platform": "Windows; Python 3.12.14"
+  },
+  "javascript_protocol_release": {
+    "passed": 11
+  },
+  "website_desktop_mobile_browser": "passed in isolated headless Chrome",
+  "foreground_four_session_browser": "passed with real hook commands and mocked hardware ownership",
+  "monke": {
+    "accepted_poses": 35,
+    "pose_palette_round_trips": 140,
+    "migrated_approval_drawings_regenerate_same_reviewed_bytes": true,
+    "temporary_device_export_characters": [
+      "clawd",
+      "fox",
+      "monke"
+    ],
+    "frozen_review_inputs": "byte-identical"
+  },
+  "installation": {
+    "sdist_to_wheel_install_and_stable_hook_upgrade": "passed before final bundled-asset check",
+    "final_wheel_and_sdist_asset_integrity": "passed; complete offline bundle retained despite Git ignores",
+    "final_console_launcher_repeat": "blocked by Windows Application Control, WinError 4551; no policy changes or fallback execution attempted",
+    "current_preview_transactional_upgrade_failure_and_mixed_hook_restore": "passed",
+    "installed_paths_markers_launchd_identity": "unchanged"
+  },
+  "package": {
+    "wheel_and_sdist_include_offline_bundle": true,
+    "wheel_matches_complete_web_firmware_bytes": true,
+    "recovery_baseline_sha256": "c7b3b8546a7c15f4f51d727ae01437f8dbf7fde128a6fd67882ab9cfbaad29c2",
+    "matching_ab4m_bootloader_and_partition_assets": true,
+    "firmware_bytes": 3222624,
+    "firmware_sha256": "02d883c4ee42806c351b2b972c4da307d79cdf41f7020d31929b27d77973d360"
+  },
+  "limitations": [
+    "Native Mac launchd/HID smoke checks were moved and syntax-checked, not executed on this Windows host.",
+    "Exact-artifact physical Mac and assembled-case recovery acceptance remains pending.",
+    "Browser demand-worker rediscovery and appearance/pack parity changes remain deferred."
+  ],
+  "repository": {
+    "files_before": 1227,
+    "files_after": 617,
+    "MiB_before": 103.61,
+    "MiB_after": 68.17,
+    "maintained_markdown_links": "passed",
+    "installed_identity": "unchanged",
+    "frozen_review_inputs": "byte-identical"
+  }
+}

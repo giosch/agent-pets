@@ -7,7 +7,7 @@ from queue import Empty, Queue
 import sys
 import threading
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 from .bluetooth_display import SERVICE_UUID, RX_UUID, TX_UUID, RecordRejected, paired_devices, select_paired_device, send_snapshot
 from .hid_display import HidDisplay, candidates, load_hid
 from .serial_display import DisplayState, DisplayUpdates, read_events

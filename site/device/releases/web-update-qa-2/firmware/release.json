@@ -1,9 +1,0 @@
-{
-  "file": "firmware.bin",
-  "board": "es3c35p",
-  "layout": "ab4m-v1",
-  "version": "0.2.4",
-  "build": "web-update-qa-2",
-  "size": 3222592,
-  "sha256": "56476ecc500e93ec7206d1c7115fb380bb91a4ee41c247934e05c3b453b37f15"
-}

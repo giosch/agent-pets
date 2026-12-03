@@ -7,7 +7,7 @@ from . import companion_release as releases
 
 
 def run(*, check_only=False):
-    from . import demand, gift_install as install, mac_preflight as pre
+    from . import demand, installer as install, runtime as pre
     settings = demand.config(install.profile())
     if settings.get('marker') != demand.MARKER or not settings.get('enabled'):
         raise RuntimeError('No companion is installed. Use the setup command at pets.giosch.com.')

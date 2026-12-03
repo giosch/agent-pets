@@ -23,7 +23,7 @@ def read(path,default=None):
 
 
 def atomic(path,value):
-    from .installation import atomic as replace
+    from .storage import atomic as replace
     path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
     replace(path,(json.dumps(value,indent=2)+'\n').encode(),0o600)
 
@@ -229,7 +229,7 @@ def rotate(directory,expected_generation,*,allow_paused=False,nonblocking=False)
 
 
 def _rotate(directory,expected_generation,*,allow_paused=False,timeout=2):
-    from .installation import atomic as replace
+    from .storage import atomic as replace
     with gate(directory):
         settings=config(directory)
         if (settings.get('generation')!=expected_generation or not settings.get('enabled') or

@@ -2,14 +2,14 @@
 import http.client
 import json
 import os
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 import re
 import shlex
 import sqlite3
 import sys
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 from .adapters import HOOKS, Signal, normalize
 
 LAUNCHER = Path(__file__).resolve().parents[1] / "habitat.py"
@@ -35,12 +35,6 @@ def config_path(source: str) -> Path:
 
 
 def launch_command():
-    if getattr(sys, "frozen", False):
-        if sys.platform == "darwin":
-            stable = Path.home() / "Library/Application Support/AgentPetsDesktop/agent-pets"
-            if stable.is_file():
-                return [str(stable)]
-        return [str(Path(os.environ.get("AGENT_PETS_LAUNCHER", sys.executable)).resolve())]
     packaged_cli = Path(__file__).with_name("cli.py")
     # Keep the venv interpreter path (resolving it can escape the venv on Unix).
     return [sys.executable, str(packaged_cli if packaged_cli.is_file() else LAUNCHER)]
@@ -91,7 +85,7 @@ def expected_handler(source, state_dir):
 def owned_hook(handler, source, state_dir):
     if not _our_hook(handler, source):
         return False
-    if not any((state_dir/name).is_file() for name in ("mac-preflight.json","demand.json","gift-setup.json")):
+    if not any((state_dir/name).is_file() for name in ("demand.json","gift-setup.json")):
         return True
     try:
         args = handler.get("args") if source == "claude" else shlex.split(handler.get("command", ""))
@@ -144,7 +138,7 @@ def forward(source: str, state_dir: Path, stream) -> None:
     try:
         payload = json.load(stream)
         if isinstance(payload, dict) and re.fullmatch("[0-9a-f]{32}", str(payload.get("habitat_check", ""))) and "hook_event_name" not in payload:
-            from .desktop import control
+            from .control import control
             if control(state_dir, "ping"):
                 print(payload["habitat_check"], file=sys.stderr)
             return
@@ -153,46 +147,25 @@ def forward(source: str, state_dir: Path, stream) -> None:
             if not isinstance(payload, dict) or payload.get("hook_event_name") not in HOOKS[source]:
                 return
             signal = Signal(source, payload.get("session_id"), "observe", event=payload["hook_event_name"])
+        if signal.kind not in {"close", "observe"}:
+            from .presence import claude_owner, codex_owner
+            pid, start = claude_owner() if source == "claude" else codex_owner()
+            signal = replace(signal, owner_pid=pid, owner_start=start)
+        if (state_dir / "demand.json").is_file():
+            from .demand import enqueue_signal
+            enqueue_signal(state_dir, signal)
+            return  # Durable inbox + launchd demand; never wait for replay.
         from .inbox import enqueue
+        enqueue(state_dir, signal)
         try:
             info = json.loads((state_dir / "connection.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            info = {}
-        if not info or info.get("inbox"):
-            if signal.kind not in {"close", "observe"}:
-                from .presence import claude_owner, codex_owner
-                pid, start = claude_owner() if source == "claude" else codex_owner()
-                signal = replace(signal, owner_pid=pid, owner_start=start)
-            if (state_dir / "demand.json").is_file():
-                from .demand import enqueue_signal
-                if not enqueue_signal(state_dir,signal):return
-                return  # Durable inbox + launchd demand is sufficient; never wait for replay.
-            elif (state_dir / "mac-preflight.json").is_file():
-                from .mac_preflight import enqueue_signal
-                if not enqueue_signal(state_dir, signal):
-                    return
-            else:
-                enqueue(state_dir, signal)
-            if not info:
-                return
+            return
         connection = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=0.8)
         try:
-            target = "/internal/drain" if info.get("inbox") else "/internal/activity"
-            legacy = asdict(signal)
-            legacy.pop("event")
-            legacy.pop("owner_pid")
-            legacy.pop("owner_start")
-            if not info.get("inbox") and signal.kind == "observe":
-                return
-            connection.request("POST", target, b"" if info.get("inbox") else json.dumps(legacy),
-                               {"Content-Type": "application/json", "Authorization": "Bearer " + info["key"]})
-            response = connection.getresponse()
-            response.read()
-            if response.status != 204 and not info.get("inbox"):
-                enqueue(state_dir, signal)
-        except (OSError, http.client.HTTPException):
-            if not info.get("inbox"):
-                enqueue(state_dir, signal)
+            connection.request("POST", "/internal/drain", b"",
+                               {"Authorization": "Bearer " + info["key"]})
+            connection.getresponse().read()
         finally:
             connection.close()
     except (OSError, sqlite3.Error, http.client.HTTPException, ValueError, KeyError, TypeError):

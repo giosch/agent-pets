@@ -1,6 +1,6 @@
 # Firmware update QA: hardware evidence
 
-Gate 4 of the [accepted plan](macos-python-plan.md). **Hardware, background cache
+Gate 4 of the [accepted plan](acceptance.md). **Hardware, background cache
 and Mac offline Chrome update/tab-closure checks passed, 2026-12-03.**
 The assembled, battery-fitted ES3C35P was connected to the maker's Windows PC.
 Unit `ECD61B3B2B88`, 16 MiB flash, frozen `ab4m-v1` layout, two 4 MiB app slots.
@@ -115,6 +115,6 @@ passed, with no crash switching between USB and Bluetooth. That includes the
 checklist's repeated switching, sleep/wake and Pause/Resume. No firmware change
 was needed for that companion fix.
 
-Use the [short Mac firmware checklist](mac-firmware-update-qa.md) when the maker is
+Use the [short Mac firmware checklist](acceptance.md) when the maker is
 ready for the remaining browser and Bluetooth checks. It is not necessary to stop
 using the Windows PC for those Mac-side steps.

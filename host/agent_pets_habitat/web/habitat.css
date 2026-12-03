@@ -15,7 +15,7 @@ a.connection { text-decoration: none; }
 main.connections { max-width: 840px; }
 .connections h1 { margin-bottom: 20px; }
 .agent-list { display: grid; gap: 12px; margin: 28px 0; }
-.agent-list article, .desktop-prefs { background: #fcfbf4; border: 1px solid #cbd1c2; border-radius: 12px; padding: 18px 22px; }
+.agent-list article, .settings-group { background: #fcfbf4; border: 1px solid #cbd1c2; border-radius: 12px; padding: 18px 22px; }
 .agent-list h2 { margin: 0; }
 #uninstaller { margin: 22px 0; }
 #uninstaller summary { cursor: pointer; }

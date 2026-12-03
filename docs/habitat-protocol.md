@@ -1,6 +1,6 @@
 # Pet habitat activity protocol v1
 
-A display consumes session facts and chooses its own poses, colors, and layout. This protocol has a separate version namespace from the original Agent Pets BLE GATT protocol v1/v2. The browser milestone implements HTTP snapshots and Server-Sent Events over loopback TCP.
+A display consumes session facts and chooses its own poses, colors, and layout. The companion implements HTTP snapshots and Server-Sent Events over loopback TCP; device transports bind the same activity model.
 
 ## Connect a display
 
@@ -55,12 +55,13 @@ hex colors. Set `colors` to `{}` when using this mode. SVG elements tagged with
 fill; all other elements retain their source colors, even if their RGB values
 match fur. The session variant selects a palette modulo the list length. This
 optional format-1 extension leaves legacy `colors` packs unchanged. See the
-[Monke pilot pipeline](../../tools/monke/README.md) for authoring and previews.
+[Monke pilot pipeline](../tools/monke/README.md) for authoring and previews.
 
-## Physical transport work
+## Physical transport binding
 
-The live JSON meanings above are the common contract. A native TCP or USB serial binding can delimit complete records with newlines. A BLE binding also needs a tested fragmentation and reassembly scheme for the negotiated MTU. The first hardware milestone must verify discovery, framing, the initial snapshot, and resynchronization on disconnect on a real device. The existing board’s BLE service still speaks its documented [Agent Pets protocol](protocol-changelog.md).
+The S3 USB/HID/GATT adapters bound and encode complete scene snapshots, heartbeat and one-shot reaction updates. USB uses newline-delimited records (4096-byte command bound). Bluetooth uses acknowledged framed records with fragmentation/reassembly; the host retains the current snapshot and resynchronizes after reconnect or a rejected heartbeat. Device transport definitions are in `serial_display.py`, `bluetooth_display.py`, `hid_display.py` and the S3 `bluetooth_link` implementation.
 
+Management is a separate capability-negotiated role. `device_info` identifies board, unit, firmware/build and capabilities; Web setup prevents scene writes until Done. The firmware updater uses correlated `fw_begin`, `fw_chunk`, `fw_finish` and abort/verification operations. See `site/device/protocol.mjs` and its negative/ACK tests, and [ownership architecture](architecture.md#device-ownership-and-updating).
 
 ## Native Codex execution evidence
 

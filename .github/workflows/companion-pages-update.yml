@@ -13,4 +13,4 @@ jobs:
       - name: Deploy reviewed website source from the permitted branch
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run gift-pages.yml --repo "$GITHUB_REPOSITORY" --ref master
+        run: gh workflow run site-pages.yml --repo "$GITHUB_REPOSITORY" --ref master

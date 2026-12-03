@@ -75,18 +75,10 @@ async function refresh() {
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
   onDemand = !!data.on_demand;
-  if (data.preflight) {
-    el("login").closest("label").hidden = true;
-    for (const id of ["finish", "updates", "download", "uninstaller", "device-update"]) el(id).hidden = true;
-    el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
-  }
   el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
-  if (data.preflight) el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
   if (data.on_demand) {
     el("status").textContent = "Starts with your coding agents · rests when you’re done" + (data.version ? " · v" + data.version : "");
     el("hint").textContent = "Open Connections with the installed Agent Pets settings command to make changes.";
-    el("login").closest("label").hidden = true;
-    for (const id of ["download","uninstaller","device-update"]) el(id).hidden = true;
     el("updates").hidden = false;
     el("updates").textContent = "Check companion updates";
     el("companion-maintenance").hidden = false;
@@ -95,16 +87,13 @@ async function refresh() {
     el("stop").textContent = "Pause Agent Pets";
   }
   setupComplete = !!data.setup_complete;
+  el("updates").hidden = !onDemand;
   el("finish").textContent = onDemand ? "Done" : setupComplete ? "Open habitat" : "Finish setup";
   const device = data.device || {};
   el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
   el("device-find").hidden = device.state === "connected";
   el("device-find").disabled = !key;
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
-  el("device-update").hidden = data.preflight || data.on_demand || !device.can_update;
-  el("device-update").disabled = !key;
-  el("login").checked = data.login;
-  el("uninstaller").hidden = data.preflight || data.on_demand || !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();
     checkingTrust = true;
@@ -127,30 +116,16 @@ async function refresh() {
     else row.state.textContent = "Last activity · " + new Date(a.last.time * 1000).toLocaleString() + " · " + a.last.kind;
   }
 }
-el("login").disabled = !key;
 el("stop").disabled = !key;
-el("uninstall").onclick = async () => {
-  const purge = el("purge").checked;
-  if (!confirm(purge ? "Uninstall and permanently erase your saved sessions and installed artwork?" : "Uninstall Agent Pets and keep your habitat data?")) return;
-  try {
-    await action("uninstall",{purge});
-    stopped = true;
-    el("status").textContent = "Uninstalling Agent Pets…";
-  } catch (err) { el("feedback").textContent = err.message; }
-};
 el("updates").disabled = !key;
 el("updates").onclick = async () => {
   updateCommand = "";
   el("copy-update").hidden = true;
-  el("download").hidden = true;
   try {
     const update = await action("updates");
-    el("download").hidden = onDemand || !update.available;
     el("copy-update").hidden = !onDemand || !update.available;
-    updateCommand = onDemand && update.available ? update.command : "";
-    if (!onDemand && update.available) el("download").href = update.url;
-    el("feedback").textContent = update.available ? "Version " + update.version + " is available." :
-      update.version ? (onDemand ? "Your companion is up to date (installed " + update.current + ")." : "You have the current desktop release.") : "No desktop release is published for this platform yet.";
+    updateCommand = update.available ? update.command : "";
+    el("feedback").textContent = update.available ? "Version " + update.version + " is available." : "Your companion is up to date (installed " + update.current + ").";
   } catch (err) { el("feedback").textContent = "Could not check for updates. " + err.message; }
 };
 el("copy-update").onclick = () => updateCommand && copyCommand(updateCommand);
@@ -158,10 +133,6 @@ for (const button of document.querySelectorAll("[data-companion-command]")) {
   button.onclick = () => copyCommand('"$(uv tool dir)/agent-pets-habitat/bin/agent-pets" ' + button.dataset.companionCommand);
 }
 el("hint").hidden = !!key;
-el("login").onchange = async () => {
-  try { await action("login",{enabled:el("login").checked}); }
-  catch(e) { el("feedback").textContent = e.message; await refresh(); }
-};
 el("finish").onclick = async () => {
   try {
     if (key && (!setupComplete || onDemand)) {
@@ -192,7 +163,7 @@ async function poll() {
 }
 poll();
 
-for (const name of ["device-pair", "device-update", "device-find"]) {
+for (const name of ["device-pair", "device-find"]) {
   el(name).onclick = async () => {
     try { await action(name); await refresh(); }
     catch(e) { el("feedback").textContent = e.message; }

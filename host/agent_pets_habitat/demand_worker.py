@@ -12,7 +12,7 @@ from .lifetimes import Lifetimes,awake_time
 def worker(directory,attempt):
     directory=directory.resolve();attempt=Path(attempt).resolve()
     settings=demand.config(directory)
-    from .mac_preflight import restore_hook_paths
+    from .runtime import restore_hook_paths
     restore_hook_paths(settings)
     generation=settings.get('generation','')
     if (attempt.parent!=directory or not attempt.name.startswith('attempt.'+generation+'.') or
@@ -28,7 +28,7 @@ def worker(directory,attempt):
     from .server import HabitatServer
     from .themes import Themes
     from .companion import Companion
-    from .installation import atomic as replace
+    from .storage import atomic as replace
     normal=False
     try:
         with state_owner(directory):
@@ -70,7 +70,7 @@ def worker(directory,attempt):
                     'management':server.management,'inbox':True,'pid':os.getpid()})
                 companion=None
                 try:
-                    from .desktop import control
+                    from .control import control
                     if not consumer_ready.wait(15) or not control(directory,'ping'):
                         raise RuntimeError('Companion control/inbox did not become ready')
                     demand.atomic(directory/'runtime.json',{'pid':os.getpid(),'python':sys.executable,'epoch':epoch,

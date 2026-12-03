@@ -7,9 +7,9 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw
 from .art import IDS
-from .approval_revision import state_svg
+from .approval_sources import state_svg
 from .pipeline import ROOT, load_sources, colorize
-from .plate_approval import enlarged
+from .approval_sources import enlarged
 from .plate_review import prepare
 
 BASE = ROOT / "assets/monke/production"

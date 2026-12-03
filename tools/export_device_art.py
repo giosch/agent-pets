@@ -89,8 +89,9 @@ def source(pack, pose):
 def export(browser_path, destination):
     themes = Themes(Path(".debug/no-installed-packs"))
     monke = ROOT / "assets/monke/production/monke.zip"
-    if monke.exists():
-        themes.add(read_archive(monke))
+    if not monke.is_file():
+        raise FileNotFoundError("Build the accepted Monke pack before exporting device artwork")
+    themes.add(read_archive(monke))
     words = array("B")
     refs, animations, characters, backgrounds, icons = [], [], [], [], []
     cache = {}

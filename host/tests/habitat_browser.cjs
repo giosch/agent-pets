@@ -39,7 +39,7 @@ function hook(source, session, event, data = {}) {
 }
 
 async function startHost() {
-  host = spawn(python, [entry, "--state-dir", state, "serve", "--port", "0"], {
+  host = spawn(python, [path.join(__dirname, "foreground_fixture.py"), entry, "--state-dir", state, "serve", "--port", "0"], {
     env: { ...env, PYTHONFAULTHANDLER: "1" }, cwd: work, windowsHide: true, stdio: ["ignore", "pipe", "inherit"]
   });
   const lines = readline.createInterface({ input: host.stdout });
@@ -155,5 +155,5 @@ async function main() {
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   if (browser) await browser.close();
   await stopHost();
-  fs.rmSync(work, { recursive: true, force: true });
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });

@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 from agent_pets_habitat import companion_release as release, companion_update as update
-from agent_pets_habitat import demand, gift_install, mac_preflight
+from agent_pets_habitat import demand, installer, runtime
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -58,7 +58,7 @@ def test_update_check_is_read_only_and_install_remains_hash_pinned(descriptor,mo
         calls.append(argv)
         return SimpleNamespace(stdout=str(tmp_path)+'\n')
     monkeypatch.setattr(update.subprocess,'run',run)
-    monkeypatch.setattr(mac_preflight,'supported',lambda:'uv')
+    monkeypatch.setattr(runtime,'supported',lambda:'uv')
     result=update.run(check_only=True)
     assert result['available'] and not calls
     update.run()
@@ -80,13 +80,13 @@ def test_offline_update_does_not_call_uv(monkeypatch):
 def test_stable_and_preview_wheels_retain_pin_checks(version,monkeypatch):
     direct={'url':'https://github.com/giosch/agent-pets/releases/download/companion-v'+version+'/a.whl',
             'archive_info':{'hashes':{'sha256':'a'*64}}}
-    monkeypatch.setattr(mac_preflight.importlib.metadata,'distribution',lambda _:SimpleNamespace(version=version,read_text=lambda _:json.dumps(direct)))
-    assert mac_preflight.own_wheel()[0]==version
+    monkeypatch.setattr(runtime.importlib.metadata,'distribution',lambda _:SimpleNamespace(version=version,read_text=lambda _:json.dumps(direct)))
+    assert runtime.own_wheel()[0]==version
 
 
 def site_builder(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT/'tools'))
-    spec=importlib.util.spec_from_file_location('checked_companion_site',ROOT/'tools/build_gift_site.py')
+    spec=importlib.util.spec_from_file_location('checked_companion_site',ROOT/'tools/build_site.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
 
@@ -140,3 +140,37 @@ def test_connections_update_check_is_authenticated_and_uses_companion_channel(de
                 assert result['current']=='0.2.0a6'
             connection.close()
     finally:host.shutdown();host.server_close();worker.join(2)
+
+
+def test_retired_write_paths_cannot_bypass_durable_ingress_or_web_ownership(tmp_path):
+    import http.client
+    import threading
+    from unittest.mock import Mock
+    from agent_pets_habitat.model import Habitat
+    from agent_pets_habitat.server import HabitatServer
+    from agent_pets_habitat.themes import Themes
+    host = HabitatServer(0, Habitat(None), Themes(tmp_path/'packs'), directory=tmp_path)
+    host.companion = Mock()
+    worker = threading.Thread(target=host.serve_forever)
+    worker.start()
+    try:
+        connection = http.client.HTTPConnection('127.0.0.1', host.server_port, timeout=3)
+        connection.request('POST', '/internal/activity', b'{}', {'Authorization': 'Bearer '+host.key})
+        response = connection.getresponse()
+        assert response.status == 404
+        response.read()
+        connection.close()
+        for action in ('device-update', 'login', 'uninstall'):
+            connection = http.client.HTTPConnection('127.0.0.1', host.server_port, timeout=3)
+            connection.request('POST', '/manage', json.dumps({'action': action}),
+                               {'Authorization': 'Bearer '+host.management, 'Content-Type': 'application/json'})
+            response = connection.getresponse()
+            assert response.status == 400
+            response.read()
+            connection.close()
+        assert host.habitat.snapshot()['sessions'] == []
+        host.companion.request.assert_not_called()
+    finally:
+        host.shutdown()
+        host.server_close()
+        worker.join(2)

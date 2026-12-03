@@ -39,7 +39,7 @@ const server=http.createServer(async(req,res)=>{
 async function main(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url='http://127.0.0.1:'+server.address().port;
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.HABITAT_CHROMIUM||undefined});
   const errors=[];
   try{
     const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],viewport:{width:1280,height:900}});
@@ -56,7 +56,7 @@ async function main(){
     await page.screenshot({path:'site-mobile.png',fullPage:true});
     await page.goto(url+'/connections#manage=fixture-private-key');
     await page.getByRole('button',{name:'Check companion updates'}).waitFor();
-    assert.equal(await page.locator('#device-update').isVisible(),false);
+    assert.equal(await page.locator('#device-update').count(),0);
     assert.equal(await page.locator('#web-settings').isVisible(),true);
     await page.getByRole('button',{name:'Check companion updates'}).click();
     await page.getByRole('button',{name:'Copy update command'}).click();

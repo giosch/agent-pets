@@ -2,11 +2,11 @@
 import json
 from PIL import Image, ImageDraw
 from .art import IDS, FUR_IDS
-from .approval_revision import KEYS, OUT as INSERTS, state_svg
-from .plate_approval import OUT as ORIGINAL, NEAREST, enlarged, prop
+from .approval_sources import KEYS, SOURCE, state_svg, NEAREST, enlarged, prop
+from .pipeline import ROOT
 from .pipeline import load_sources, colorize
 
-OUT = ORIGINAL.parent / "approval-v3"
+OUT = ROOT / "assets/monke/plate-study/approval-v3"
 PROP = (59, 39, 79, 56)
 
 
@@ -80,10 +80,10 @@ def uncoil(idea):
 def build():
     OUT.mkdir(exist_ok=True)
     _, palettes = load_sources()
-    poses = {key: actor(ORIGINAL/f"key-{i}-materials.png") for i,key in enumerate(KEYS,1)}
+    poses = {key: actor(SOURCE/f"key-{i}-materials.png") for i,key in enumerate(KEYS,1)}
     poses["touch"] = reach_contact(poses["reach"])
     poses["hook"] = reach_contact(poses["reach"], hook=True)
-    poses["recoil"] = actor(INSERTS/"recoil-materials.png")
+    poses["recoil"] = actor(SOURCE/"recoil-materials.png")
     held = poses["plead"]
     for expression in ("plead","side_eye","lid","blink"):
         poses[expression] = eye_drawing(held,expression)
@@ -161,7 +161,7 @@ width="320" height="256" alt="Monke reaches for the red button, catches his wris
 <figcaption>4×</figcaption></figure><figure><img class="state" src="approval.svg" width="80" height="64"
 alt="Actual size"><figcaption>80 × 64 pixels</figcaption></figure></section>
 <button type="button" id="replay">Replay reach</button>
-<a href="../approval-v2/approval-brown.gif">Previous cut</a><a href="approval-teal.gif">Teal fur</a>
+<a href="approval-teal.gif">Teal fur</a>
 <details><summary>Inspect the catch poses</summary><img src="contact.png" width="640" height="300"
 alt="Reach, first contact, hook, recoil, settle, glance, plea, and blink"></details></main>
 <script>document.querySelector('#replay').onclick=()=>{

@@ -9,7 +9,7 @@ from pathlib import Path
 from queue import Empty, Full, Queue
 from threading import Lock
 
-from agent_pets_daemon.session_store import write_json_atomic
+from agent_pets_habitat.storage import write_json_atomic
 from .adapters import Signal
 
 VERSION = 1
