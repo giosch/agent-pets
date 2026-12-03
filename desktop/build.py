@@ -57,8 +57,8 @@ def build(dest, version, firmware=None, channel="desktop"):
         if firmware is not None:
             recipient_firmware = work / "recipient-firmware"
             recipient_firmware.mkdir()
-            for name in ("firmware.bin", "release.json"):
-                shutil.copyfile(firmware/name, recipient_firmware/name)
+            for filename in ("firmware.bin", "release.json"):
+                shutil.copyfile(firmware/filename, recipient_firmware/filename)
             data.append((recipient_firmware,"agent_pets_habitat/firmware"))
         if system == "darwin" and channel == "gift":
             flags.extend(["--windowed", "--osx-bundle-identifier", "io.agentpets.desktop"])
