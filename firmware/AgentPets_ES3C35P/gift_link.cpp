@@ -64,7 +64,8 @@ void giftBegin() {
   // The old bool is an NVS U8 too. One write commits role and completion.
   welcome=prefs.getUChar("complete",0)==0;
 #if !ARDUINO_USB_MODE
-  snprintf(usbSerial,sizeof(usbSerial),"%s%s",unit,welcome?"-WEB":"");
+  // pyserial on Windows drops serials containing a hyphen. Keep this alphanumeric.
+  snprintf(usbSerial,sizeof(usbSerial),"%s%s",unit,welcome?"WEB":"");
   USB.productName(welcome?"Agent Pets Web Setup":"Agent Pets");
   USB.manufacturerName("Agent Pets"); USB.serialNumber(usbSerial);
   USB.webUSB(welcome); USB.webUSBURL(PET_SETUP_URL);

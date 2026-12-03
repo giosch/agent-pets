@@ -180,6 +180,7 @@ def test_windows_explicit_find_preserves_tinyusb_control_lines(tmp_path):
     ('Agent Pets Web Setup','ECD61B3B2B88'),
     ('Agent Pets','ECD61B3B2B88-WEB'),
     (None,'ecd61b3b2b88-web'),
+    (None,'ecd61b3b2b88web'),
 ])
 @pytest.mark.parametrize('pinned',[False,True])
 @pytest.mark.parametrize('find',[False,True])

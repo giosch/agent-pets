@@ -4,16 +4,17 @@ This is gate 1 of the [accepted plan](macos-python-plan.md), not the finished gi
 It uses Python 3.14, one persistent versioned venv, a separate local profile, and
 an explicitly demand-started launchd job. It makes no Gatekeeper changes and has
 no login registration or automatic restart loop. The trial is capped at 15 minutes.
-Firmware updates and Finish setup are deliberately disabled. First-run welcome
-artwork may therefore remain visible throughout the test.
+Firmware updates and Finish setup in Connections are deliberately disabled.
+With management-capable firmware, finish display setup using Done on the website.
+Gate 1 was accepted by user report on 2026-12-03; see the plan for remaining gates.
 
 ## Install the candidate
 
 Close other Agent Pets hosts and serial monitors first. Connect only this pet.
 Use the Mac's existing uv and ordinary CPython 3.14; no extra Python is required.
 
-Copy the one-line command from **INSTALL.txt** on the
-[Python candidate release](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a1).
+Use the **Copy install command** button on the [Mac test page](https://pets.giosch.com/test/).
+The exact command also appears in INSTALL.txt on its linked test release.
 It pins the exact wheel's SHA-256 both during download and runtime provisioning.
 Do not execute INSTALL.txt as a script; paste its command into Terminal.
 
@@ -72,4 +73,4 @@ test's own hook commands, loaded job and marked runtime:
 The diagnostic profile under `~/.agent-pets/mac-preflight` is retained with a disabled
 marker, so delayed hook processes cannot restart activity collection. Pairing bonds
 and the display's preferences remain intact. This is a prerelease candidate, not an
-advertised normal gift release; do not expand firmware/website work until this test passes.
+advertised normal gift release. Web ownership has its own hardware acceptance gate.

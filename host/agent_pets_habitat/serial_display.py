@@ -187,12 +187,16 @@ def read_events(directory, url, messages, stop):
 
 def is_web_setup_port(info):
     """Veto before open: either descriptor survives OS product-name caching."""
-    return (info.product or "").strip().casefold() == "agent pets web setup" or (
-        info.serial_number or "").upper().endswith("-WEB")
+    serial = (info.serial_number or "").upper()
+    return ((info.product or "").strip().casefold() == "agent pets web setup" or serial.endswith("-WEB") or
+            (len(serial) == 15 and serial.endswith("WEB") and all(c in "0123456789ABCDEF" for c in serial[:12])))
 
 
 def port_unit(info):
-    value = (info.serial_number or "").upper().removesuffix("-WEB").replace(":", "")
+    value = (info.serial_number or "").upper()
+    if len(value) == 15 and value.endswith("WEB"):
+        value = value[:12]
+    value = value.removesuffix("-WEB").replace(":", "")
     return value if len(value) == 12 and all(c in "0123456789ABCDEF" for c in value) else None
 
 

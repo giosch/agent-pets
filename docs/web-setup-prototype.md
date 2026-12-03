@@ -7,7 +7,8 @@ This is a test candidate, not promotion of the final gift lifecycle.
 
 - First welcome and Settings → Web setup persist management mode. TinyUSB keeps
   VID/PID and canonical unit; its product becomes `Agent Pets Web Setup` and its
-  USB serial becomes `<unit>-WEB`. Done commits completion and restarts in live
+  USB serial becomes `<unit>WEB` (alphanumeric so Windows pyserial retains it).
+  Older prototype `<unit>-WEB` descriptors are also excluded. Done commits completion and restarts in live
   identity. No welcome banner overlays a live session. Physical Done exits an
   abandoned tab; update/commit prevents settings, exit and deep sleep.
 - Management rejects legacy USB scene/maker writes and Bluetooth frames before
@@ -34,7 +35,7 @@ This is a test candidate, not promotion of the final gift lifecycle.
 
 1. Maker provisions the management-capable image without erasing preferences/bonds.
    Capture both OSes' product/serial/VID/PID and canonical device_info across modes.
-2. Install candidate a2 using the test page's copy button. Use its bounded arm/open
+2. Install the latest candidate using the test page's copy button. Use its bounded arm/open
    helpers if the 15-minute window expires. Keep real coding hooks firing.
 3. In Web setup, the companion reports that state and never opens its serial port.
    Chrome Connect succeeds without stopping the companion. Settings survive reconnect.
