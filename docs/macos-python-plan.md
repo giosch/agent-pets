@@ -1,4 +1,4 @@
-# On-demand Python gift: accepted implementation plan
+# On-demand Python companion: accepted implementation plan
 
 Accepted 2026-12-03, reviewed with Astra. Target: Apple silicon, macOS 15+,
 Codex and Claude Code CLI plus desktop/editor clients. The maker's managed Mac
@@ -20,12 +20,15 @@ installer, or permanently open Terminal/browser is part of this direction.
    candidate 0.2.0a3 with firmware 0.2.2, the maker reported that the Mac Chrome
    Connect/settings/Done/live pet/banner test all works. [Evidence and remaining checks](web-setup-prototype.md).
    Browser update failure cases and exact Mac model/Chrome version remain separate.
-3. **Full lifecycle: candidate implemented; acceptance pending.** Durable demand,
-   awake-time owner/session tracking, bounded restart, idle shutdown and
-   transactional maintenance are implemented in candidate 0.2.0a4. Native Intel
-   launchd smoke passed for the exact published artifact, as did 110 Python tests
-   and 8 browser protocol tests. Apple-silicon CI remains queued; physical
-   hardware checks remain manual. [Current checklist](mac-lifecycle-qa.md).
+3. **On-demand Mac test: passed by user report, 2026-12-03.** After finding
+   Connections behind the welcome tab, the maker reported that all five steps
+   on the test page worked with candidate 0.2.0a4 and firmware 0.2.2: real Codex
+   and Claude Code activity over USB and Bluetooth, closed setup windows,
+   sleep/wake, idle shutdown and first-hook restart, pause/resume. Native Intel
+   launchd smoke and 110 Python plus 8 protocol tests passed for that artifact.
+   Mac model/Chrome version, explicit client-variant coverage, logout/login,
+   upgrade/rollback/uninstall and fault tests remain separate checklist items.
+   [Current checklist](mac-lifecycle-qa.md).
 4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
    bad images, lost ACKs, startup rollback and retained settings/bonds.
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,

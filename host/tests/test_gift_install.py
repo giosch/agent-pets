@@ -127,3 +127,37 @@ def test_recovery_keeps_new_hook_events_during_bootout(install_world,monkeypatch
     assert recover(state,root)
     assert pending(state) and demand.marker(state,demand.config(state)).exists()
     assert demand.config(state)['revision']==2
+
+
+@pytest.mark.parametrize('arguments',[['status'],['gift','status'],['--state-dir','gift','status']])
+def test_status_cli_is_read_only_for_public_and_existing_commands(install_world,monkeypatch,capsys,arguments):
+    import habitat
+    root,state,_=install_world
+    state.mkdir()
+    demand.atomic(state/'demand.json',{'marker':demand.MARKER,'enabled':True,'paused':True,'version':'0.2.0a4'})
+    previous=(state/'demand.json').read_bytes()
+    monkeypatch.setattr('sys.argv',['agent-pets',*arguments])
+    with patch.object(demand,'activate',side_effect=AssertionError('Status must never wake a worker')):
+        habitat.main()
+    report=json.loads(capsys.readouterr().out)
+    assert report['running'] is False and report['paused'] is True
+    assert (state/'demand.json').read_bytes()==previous and not root.exists()
+
+
+@pytest.mark.parametrize('legacy_flag',[[],['--gift']])
+def test_setup_cli_accepts_plain_command_and_existing_install_pin(install_world,monkeypatch,legacy_flag):
+    import habitat
+    monkeypatch.setattr(gift,'verified_worker',lambda *_:{'port':1,'management':'key'})
+    monkeypatch.setattr('sys.argv',['agent-pets','setup',*legacy_flag,'--no-open','--sha256','a'*64])
+    habitat.main()
+    assert demand.config(install_world[1])['enabled']
+
+
+def test_help_uses_public_commands_and_no_old_namespace(install_world,monkeypatch,capsys):
+    import habitat
+    monkeypatch.setattr('sys.argv',['agent-pets','--help'])
+    with pytest.raises(SystemExit) as result:habitat.main()
+    assert result.value.code==0
+    help_text=capsys.readouterr().out
+    assert 'gift' not in help_text and 'demand-worker' not in help_text
+    assert all(action in help_text for action in ('status','pause','resume','settings','rollback','uninstall'))

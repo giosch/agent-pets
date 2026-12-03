@@ -183,7 +183,7 @@ def command(action):
 
 def _command(action):
     directory=profile();settings=demand.config(directory)
-    if settings.get('marker')!=demand.MARKER:raise RuntimeError('No on-demand gift companion is installed')
+    if settings.get('marker')!=demand.MARKER:raise RuntimeError('No Agent Pets companion is installed')
     pre.restore_hook_paths(settings)
     if action=='rollback':
         version=settings.get('previous_version')
@@ -250,4 +250,4 @@ def _command(action):
         if not updated or not demand.activate(directory,updated,blocking=True):raise RuntimeError('Could not activate Agent Pets; retry the command')
         if action=='settings':pre.open_page(directory)
         return
-    raise ValueError('Unknown gift command')
+    raise ValueError('Unknown companion command')

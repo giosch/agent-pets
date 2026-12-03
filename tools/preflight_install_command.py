@@ -17,7 +17,7 @@ if not re.fullmatch(r"\d+\.\d+\.\d+a\d+", version):
 digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
 url = f"https://github.com/giosch/agent-pets/releases/download/gift-test-python-v{version}/{wheel.name}#sha256={digest}"
 command = (f"uv tool install --force --python 3.14 --no-python-downloads 'agent-pets-habitat @ {url}' && "
-           f'"$(uv tool dir)/agent-pets-habitat/bin/agent-pets" setup --gift --sha256 {digest}')
+           f'"$(uv tool dir)/agent-pets-habitat/bin/agent-pets" setup --sha256 {digest}')
 (args.folder / "INSTALL.txt").write_text(command + "\n", encoding="utf-8")
 (args.folder / "SHA256SUMS").write_text(f"{digest}  {wheel.name}\n", encoding="utf-8")
 print(command)

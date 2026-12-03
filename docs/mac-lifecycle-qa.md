@@ -5,6 +5,19 @@ the 15-minute preflight with the gift's on-demand lifecycle. Firmware stays at
 **0.2.2 web-prototype-3** for this gate. This is a test release; firmware update
 failure testing and final gift promotion still follow.
 
+On 2026-12-03 the maker reported that all five steps on the a4 test page worked:
+USB/Bluetooth activity from both agents, closed setup windows, sleep/wake,
+idle exit and first-hook restart, and pause/resume. This does not claim that
+the additional maintenance/client-variant checks below have been completed.
+
+## Companion commands
+
+Starting with 0.2.0a5, the public commands are `agent-pets setup`, `agent-pets
+settings`, `agent-pets status`, `agent-pets pause`, `agent-pets resume`,
+`agent-pets retry`, `agent-pets rollback` and `agent-pets uninstall`. Existing
+commands using the old `gift` namespace or `setup --gift` remain accepted as
+compatibility aliases. Installed hooks and runtime paths keep working.
+
 ## Install and connect
 
 Use [the Mac test page](https://pets.giosch.com/test/) in Chrome. Its Copy install
@@ -72,7 +85,7 @@ button followed by the copied Resume command.
 - [ ] Use Uninstall only at the end of testing. It removes Agent Pets' job/runtime
       and owned hooks. Delayed hooks must not restart it. Preferences and bonds stay.
 
-`gift retry` repairs a failed activation without changing a deliberate pause.
+`agent-pets retry` repairs a failed activation without changing a deliberate pause.
 Three unhealthy starts trip the restart circuit and keep queued events. A fresh
 substantive hook after the five-minute cooldown or explicit retry can recover.
 There is no permanent watchdog for a native-library hang after startup.
@@ -96,4 +109,5 @@ The wheel SHA-256 is
 
 That Intel result does **not** establish Apple-silicon native library compatibility,
 physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the
-target runner's result are recorded separately. Gate 3 is not accepted yet.
+target runner's result are recorded separately. The five-step Mac test is accepted
+by user report; the additional lifecycle/maintenance checks remain open.

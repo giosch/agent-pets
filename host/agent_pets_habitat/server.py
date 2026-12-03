@@ -182,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             action, source = data["action"], data.get("source")
             if (host.directory/"demand.json").is_file():
                 if action in {"login","updates","uninstall","device-update"}:
-                    raise ValueError("Use the Python gift commands for maintenance; display updates use pets.giosch.com")
+                    raise ValueError("Use the agent-pets maintenance commands; display updates use pets.giosch.com")
                 if action=="stop":
                     from .demand import stop_ingress
                     stop_ingress(host.directory,paused=True)

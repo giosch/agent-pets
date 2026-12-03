@@ -89,26 +89,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path,
                         default=Path(os.environ.get("AGENT_PETS_HOME", Path.home() / ".agent-pets" / "habitat")))
-    commands = parser.add_subparsers(dest="command")
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     launcher = commands.add_parser("launch", help="Open the installed desktop habitat")
     launcher.add_argument("--background", action="store_true")
     commands.add_parser("stop", help="Stop this user’s live host")
     commands.add_parser("unregister", help="Remove installed hooks and sign-in startup")
     setup = commands.add_parser("desktop-install", help="Install or update this bundled desktop release")
     setup.add_argument("--no-open", action="store_true")
-    preflight = commands.add_parser("setup", help="Set up the managed-Mac Python feasibility candidate")
+    preflight = commands.add_parser("setup", help="Install and set up Agent Pets")
     mode=preflight.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true",
                            help="Use the isolated, 15-minute Mac feasibility profile")
-    mode.add_argument("--gift",action="store_true",help="Install the on-demand Python gift companion")
+    mode.add_argument("--gift",action="store_true",help=argparse.SUPPRESS)
     preflight.add_argument("--no-open",action="store_true")
     preflight.add_argument("--sha256", help="Pinned wheel SHA-256 from the candidate's install command")
     probe = commands.add_parser("mac-preflight", help="Inspect or remove the managed-Mac feasibility candidate")
     probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
-    commands.add_parser("mac-preflight-worker", help=argparse.SUPPRESS)
-    gift=commands.add_parser("gift",help="Manage the on-demand gift companion")
-    gift.add_argument("action",choices=("status","pause","resume","retry","settings","rollback","uninstall"))
-    demand_worker=commands.add_parser("demand-worker",help=argparse.SUPPRESS)
+    commands.add_parser("mac-preflight-worker")
+    companion_actions={"status":"Show companion status without starting it",
+        "pause":"Pause Agent Pets and prevent automatic activation",
+        "resume":"Resume Agent Pets after a pause", "retry":"Retry a failed companion activation",
+        "settings":"Open Connections in Chrome", "rollback":"Restore the previous companion release",
+        "uninstall":"Uninstall the companion and its agent hooks, keeping preferences"}
+    for action,description in companion_actions.items():commands.add_parser(action,help=description)
+    demand_worker=commands.add_parser("demand-worker")
     demand_worker.add_argument("--attempt",required=True,type=Path)
     commands.add_parser("rollback-desktop", help="Restore the previous installed release")
     uninstall = commands.add_parser("uninstall-desktop", help="Uninstall the desktop app")
@@ -141,14 +145,26 @@ def main():
     export.add_argument("destination", type=Path)
     install = commands.add_parser("install-pack", help="Install a pack for the browser renderer")
     install.add_argument("archive", type=Path)
-    args = parser.parse_args()
+    argv=sys.argv[1:]
+    command_index=0
+    while command_index<len(argv):
+        if argv[command_index]=="--state-dir":command_index+=2
+        elif argv[command_index].startswith("--state-dir="):command_index+=1
+        else:break
+    # Existing installation instructions remain valid without advertising the old namespace.
+    if command_index<len(argv) and argv[command_index]=="gift":
+        if command_index+1==len(argv):parser.error("Specify a companion command, such as status or settings")
+        argv=argv[:command_index]+argv[command_index+1:]
+        if argv[command_index] not in companion_actions and argv[command_index] not in {"-h","--help"}:
+            parser.error("Unknown companion command")
+    args = parser.parse_args(argv)
     directory = args.state_dir.expanduser().resolve()
     if args.command=="demand-worker":
         from agent_pets_habitat.demand_worker import worker
         worker(directory,args.attempt)
-    elif args.command=="gift":
+    elif args.command in companion_actions:
         from agent_pets_habitat.gift_install import command
-        command(args.action)
+        command(args.command)
     elif args.command=="setup" and not args.preflight:
         from agent_pets_habitat.gift_install import setup as setup_gift
         setup_gift(args.sha256,no_open=args.no_open)

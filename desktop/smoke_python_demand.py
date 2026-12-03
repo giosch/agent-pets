@@ -4,6 +4,7 @@ import os
 import platform
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 from agent_pets_habitat import demand,gift_install as gift
@@ -30,6 +31,12 @@ def wait(predicate,seconds=25):
         if value:return value
         time.sleep(.25)
     raise RuntimeError('Demand CI condition did not arrive')
+
+
+def invoke(action):
+    from unittest.mock import patch
+    from agent_pets_habitat.cli import main
+    with patch.object(sys,'argv',['agent-pets',action]):main()
 
 
 report={'hardware_and_tcc':'not tested on CI','architecture':architecture,'target_architecture':architecture=='arm64'}
@@ -61,15 +68,15 @@ try:
     assert not list((directory/'wake').glob('*/run'))
     report['idle_exit_with_no_display']=True
     report['no_process_group_at_rest']=True
-    gift.command('pause')
+    invoke('pause')
     assert not demand.enqueue_signal(directory,Signal('codex','blocked','prompt'))
     report['pause_blocks_ingress']=True
-    gift.command('resume')
+    invoke('resume')
     current=demand.config(directory);gift.verified_worker(directory,current)
     report['resume_verified']=True
     control(directory,'stop')  # The browser Stop action's 'stopping' state.
     wait(lambda:demand.config(directory).get('paused'))
-    gift.command('resume')
+    invoke('resume')
     current=demand.config(directory);gift.verified_worker(directory,current)
     report['browser_stop_resume_verified']=True
 
@@ -87,7 +94,7 @@ try:
     gift.verified_worker(directory,current)
     assert not (directory/'transaction.json').exists()
     report['failed_upgrade_restored_runtime_and_job']=True
-    gift.command('pause')
+    invoke('pause')
 
     # The target interpreter cannot load even stdlib: the shell must still cap retries.
     pointer=(root/'current-release').read_bytes()
@@ -101,10 +108,11 @@ try:
     assert int((directory/'starts'/current['generation']).read_text())==3
     report['missing_interpreter_three_attempts_and_backlog']=True
     replace(root/'current-release',pointer,0o600)
-    gift.command('retry')
+    invoke('retry')
     current=demand.config(directory);gift.verified_worker(directory,current)
     wait(lambda:not pending(directory))
     report['explicit_repair_replays_backlog']=True
+    report['public_cli_commands']=True
 except BaseException:
     print('Completed native checks:',json.dumps(report))
     print('Activation diagnostic:',json.dumps(demand.read(directory/'activation-error.json')))
@@ -112,7 +120,7 @@ except BaseException:
     print((directory/'host.log').read_text(errors='replace')[-10000:] if (directory/'host.log').exists() else 'No host log')
     raise
 finally:
-    try:gift.command('uninstall')
+    try:invoke('uninstall')
     except Exception:
         print((directory/'host.log').read_text(errors='replace')[-10000:] if (directory/'host.log').exists() else 'No host log')
         raise
