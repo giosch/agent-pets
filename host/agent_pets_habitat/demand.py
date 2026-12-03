@@ -202,10 +202,10 @@ def _bootout(settings,timeout=2):
     target=f'gui/{os.getuid()}/{LABEL}'
     until=time.monotonic()+timeout
     current=subprocess.run(['/bin/launchctl','print',target],capture_output=True,text=True,timeout=timeout)
-    if current.returncode:return
-    if settings['runner'] not in current.stdout:
-        raise RuntimeError('A different job owns the Agent Pets label')
-    subprocess.run(['/bin/launchctl','bootout',target],capture_output=True,text=True,timeout=timeout,check=True)
+    if not current.returncode:
+        if settings['runner'] not in current.stdout:
+            raise RuntimeError('A different job owns the Agent Pets label')
+        subprocess.run(['/bin/launchctl','bootout',target],capture_output=True,text=True,timeout=timeout,check=True)
     import fcntl
     while True:
         remaining=until-time.monotonic()

@@ -1,5 +1,8 @@
 # Managed-Mac Python feasibility test
 
+Historical checklist for candidates a1–a3 (gates 1 and 2, accepted by user report).
+The current lifecycle candidate uses [the gate 3 checklist](mac-lifecycle-qa.md).
+
 This is gate 1 of the [accepted plan](macos-python-plan.md), not the finished gift.
 It uses Python 3.14, one persistent versioned venv, a separate local profile, and
 an explicitly demand-started launchd job. It makes no Gatekeeper changes and has

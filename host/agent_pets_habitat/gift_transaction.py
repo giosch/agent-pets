@@ -74,13 +74,16 @@ def recover(directory,root):
         else:replace(root/name,base64.b64decode(data,validate=True),0o600 if name=='current-release' else 0o700)
     previous=value.get('previous',{})
     installed=previous.get('marker')==demand.MARKER and bool(previous.get('version'))
-    if installed:
-        previous.update(registered_epoch=None,registered_awake=0,register_until=0)
-        demand.atomic(directory/'demand.json',previous)
-    else:
-        demand.atomic(directory/'demand.json',{'marker':demand.MARKER,'enabled':False,'paused':True,
-            'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(root/'agent-pets'),
-            'directory':str(directory),'runner':str(root/'demand-runner')})
+    with demand.gate(directory):
+        latest=demand.config(directory)
+        revision=max(previous.get('revision',0),latest.get('revision',0))+1
+        if installed:
+            previous.update(registered_epoch=None,registered_awake=0,register_until=0,revision=revision)
+            demand.atomic(directory/'demand.json',previous)
+        else:
+            demand.atomic(directory/'demand.json',{'marker':demand.MARKER,'enabled':False,'paused':True,
+                'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(root/'agent-pets'),
+                'directory':str(directory),'runner':str(root/'demand-runner'),'revision':revision})
     restore_hooks(directory,value)
     if installed and previous.get('enabled') and not previous.get('paused'):
         from .inbox import pending

@@ -165,3 +165,21 @@ def test_interrupted_generation_rotation_can_be_repaired(profile,monkeypatch):
     demand.atomic(profile/'demand.json',settings)
     updated=demand.rotate(profile,'a'*32)
     assert updated['activation']=='ready' and updated['generation']!='a'*32
+
+
+def test_absent_launchd_label_still_waits_for_previous_worker_lock(profile,monkeypatch):
+    fcntl=pytest.importorskip('fcntl')
+    from types import SimpleNamespace
+    waited=[]
+    with (profile/'host.lock').open('a+b') as old_worker:
+        fcntl.flock(old_worker,fcntl.LOCK_EX)
+        def absent(arguments,**kwargs):
+            assert arguments[1]=='print'  # No job left to boot out.
+            return SimpleNamespace(returncode=113,stdout='')
+        def teardown(_):
+            waited.append(True)
+            fcntl.flock(old_worker,fcntl.LOCK_UN)
+        monkeypatch.setattr(demand.subprocess,'run',absent)
+        monkeypatch.setattr(demand.time,'sleep',teardown)
+        demand._bootout(demand.config(profile))
+    assert waited==[True]

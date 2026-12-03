@@ -1,0 +1,95 @@
+# On-demand companion: Mac QA
+
+Gate 3 of the [accepted plan](macos-python-plan.md). Candidate **0.2.0a4** replaces
+the 15-minute preflight with the gift's on-demand lifecycle. Firmware stays at
+**0.2.2 web-prototype-3** for this gate. This is a test release; firmware update
+failure testing and final gift promotion still follow.
+
+## Install and connect
+
+Use [the Mac test page](https://pets.giosch.com/test/) in Chrome. Its Copy install
+command pins the wheel and SHA-256. Check that the page says **on-demand test**
+and **0.2.0a4** before installing; an older cached page installs the old preflight.
+
+- [ ] Record Mac model/chip: ______ macOS: ______ Chrome: ______ Python: ______.
+- [ ] Connect USB, copy/paste the command into Terminal and press Return. No sudo,
+      development tools, app exception or Python download should be necessary.
+- [ ] Connections opens and identifies the on-demand companion. Existing selected
+      agent integrations, enrolled pet and wireless preference migrate from the
+      preflight. Connect any missing agent and follow its approval instructions.
+- [ ] Confirm the same pet's unit ID and USB connection. If it is in Web setup,
+      use [display settings](https://pets.giosch.com/device/releases/web-prototype-3/)
+      and Done first. Confirm the normal pet screen has no welcome banner.
+- [ ] Send real prompts in Codex and Claude Code; check both pets/activity.
+- [ ] Choose Go wireless, finish macOS pairing/permission if requested, and verify
+      the enrolled pet before unplugging USB. Send another real prompt in each
+      agent over Bluetooth.
+- [ ] Close Terminal and Chrome. New real agent events must still reach the pet.
+- [ ] Sleep/wake with a session open; confirm new events and wireless reconnection.
+
+Setup has a bounded 15-minute hold. Verified normal USB enrollment ends that hold
+early. Opening Connections later uses a separate bounded 15-minute settings hold;
+its Finish action ends it once the enrolled pet is verified. Browser polling does
+not keep a session alive. The public website uses USB directly and never contacts
+the local companion.
+
+## Idle exit and first-hook restart
+
+Close dedicated **CLI** agent sessions, finish any settings hold, then wait at
+least **60 awake seconds**. Use Copy status command on the test page: it must
+report `running: false` without starting the companion. Activity Monitor must
+show no Agent Pets worker or helper. The pet should show calm standby.
+
+- [ ] Start a fresh Codex CLI session and send a prompt with Terminal/browser
+      otherwise closed. The first hook wakes the installed companion and the pet.
+- [ ] Close it, wait for standby, then repeat with Claude Code.
+- [ ] Start both agents together; both appear without duplicate delivery. End one;
+      the other stays active. End both and verify idle shutdown again.
+- [ ] Repeat real events using the desktop/editor clients you intend to gift.
+
+A shared editor process does not prove that an individual chat is still open.
+Without an explicit end or verified dedicated owner, ready chats park after
+**5 awake minutes**, working/waiting chats after **60 awake minutes**, followed
+by the 60-second grace. Sleep does not use this budget. A fresh event for the
+same chat restores its preserved state; unrelated chats cannot extend its timer.
+
+## Pause, recovery and maintenance
+
+The test page copies commands; there is no need to type installation paths.
+Use **Pause** while a coding session is active, then send another prompt.
+The worker must stop, and further hooks must leave it stopped. Use **Resume**
+and a new real prompt to restore activity. Also exercise the Connections Pause
+button followed by the copied Resume command.
+
+- [ ] Repeat the pinned install command while paused. Setup preserves pause and
+      preferences; Resume still works afterward.
+- [ ] Re-run setup while active. Existing hooks and unrelated hook entries remain,
+      the old runtime stops before the successor takes ownership, and real events
+      continue. Same-version reinstall does not erase the previous-release pointer.
+- [ ] Log out/in. No worker starts merely from login; the next agent hook restores
+      operation and prior-login sessions are parked before the first scene.
+- [ ] Use Uninstall only at the end of testing. It removes Agent Pets' job/runtime
+      and owned hooks. Delayed hooks must not restart it. Preferences and bonds stay.
+
+`gift retry` repairs a failed activation without changing a deliberate pause.
+Three unhealthy starts trip the restart circuit and keep queued events. A fresh
+substantive hook after the five-minute cooldown or explicit retry can recover.
+There is no permanent watchdog for a native-library hang after startup.
+
+The copied status report includes running/paused state, installed runtime/version,
+readiness/generation and activation error/log location. It excludes prompt text.
+Report which transport and client was used when a failure occurred.
+
+## Automated evidence and limits
+
+Native launchd smoke on an available **Intel** macOS runner passed for commit
+`2fca05b53c81a59aa75b1f1f6e78ce2fa24ceba1`: actual launchd PID and installed
+runtime, custom hook profile paths, default 60-second idle exit with no display,
+no remaining process group, pause/resume including browser Stop, failed-upgrade
+compensation, three missing-interpreter attempts with retained backlog, and retry
+replay. [CI run](https://github.com/giosch/agent-pets/actions/runs/47143885767).
+Two subsequent recovery race fixes require their own exact-build rerun.
+
+That Intel result does **not** establish Apple-silicon native library compatibility,
+physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the
+target runner's result are recorded separately. Gate 3 is not accepted yet.

@@ -20,21 +20,24 @@ installer, or permanently open Terminal/browser is part of this direction.
    candidate 0.2.0a3 with firmware 0.2.2, the maker reported that the Mac Chrome
    Connect/settings/Done/live pet/banner test all works. [Evidence and remaining checks](web-setup-prototype.md).
    Browser update failure cases and exact Mac model/Chrome version remain separate.
-3. **Full lifecycle: in progress.** Concurrency, failure recovery, owner tracking,
-   short per-session timeouts and transactional maintenance follow gate 1.
+3. **Full lifecycle: candidate implemented; acceptance pending.** Durable demand,
+   awake-time owner/session tracking, bounded restart, idle shutdown and
+   transactional maintenance are implemented in candidate 0.2.0a4. Native Intel
+   launchd smoke passed; final recovery fixes are being rerun. Apple-silicon
+   hardware checks remain manual. [Current checklist](mac-lifecycle-qa.md).
 4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
    bad images, lost ACKs, startup rollback and retained settings/bonds.
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted
    assembled-case physical recovery. Promote the exact accepted artifacts.
 
-The preflight is deliberately **not the final lifecycle implementation**. Its
+The historical a1–a3 preflight is deliberately **not the final lifecycle implementation**. Its
 separate job is explicitly kickstarted on demand, has no automatic restart
 condition, uses a separate profile/runtime, and ends after 15 minutes. It cannot
 change login startup, uninstall the desktop app, finish hardware setup or flash
 firmware. Test-only cleanup leaves its diagnostic profile but removes its runtime.
 
-## Production lifecycle to implement after gate 1
+## Production lifecycle
 
 - One shared companion per user. First hook registers a launchd job stored outside
   automatic login discovery. QueueDirectories demand; no RunAtLoad or unconditional

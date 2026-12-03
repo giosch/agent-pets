@@ -126,3 +126,4 @@ def test_recovery_keeps_new_hook_events_during_bootout(install_world,monkeypatch
     monkeypatch.setattr(demand,'bootout',lambda *_,**__:demand.enqueue_signal(state,Signal('codex','arrived','prompt')))
     assert recover(state,root)
     assert pending(state) and demand.marker(state,demand.config(state)).exists()
+    assert demand.config(state)['revision']==2
