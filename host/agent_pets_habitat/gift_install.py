@@ -78,7 +78,10 @@ def verified_worker(directory,settings,timeout=20):
 
 
 def setup(expected_hash=None,*,no_open=False):
-    with maintenance_lock(profile()):return _setup(expected_hash,no_open=no_open)
+    with maintenance_lock(profile()):
+        from .gift_transaction import recover
+        recover(profile(),install_root())
+        return _setup(expected_hash,no_open=no_open)
 
 
 def _setup(expected_hash=None,*,no_open=False):
@@ -115,6 +118,9 @@ def _setup(expected_hash=None,*,no_open=False):
     launcher,version=pre.provision(root,uv,expected_hash,activate=False,owner_marker=ROOT_MARKER)
     files=('agent-pets','current-release','demand-runner','demand-startup')
     backup={name:(root/name).read_bytes() if (root/name).exists() else None for name in files}
+    from .gift_transaction import begin,recover
+    begin(directory,root,previous=previous,old_pre=old_pre,source=source_directory,
+          selected=selected,originals=originals,paths={s:str(config_path(s)) for s in selected},backup=backup)
     try:
         if installed:quiesce(directory,previous)
         elif old_pre.get('marker')==pre.MARKER:pre.stop_worker(legacy)
@@ -160,53 +166,19 @@ def _setup(expected_hash=None,*,no_open=False):
             subprocess.run(['/usr/bin/open','-b','com.google.Chrome','https://pets.giosch.com/'],check=True)
         print('Agent Pets is ready. Hooks start the companion when needed; nothing starts at login.')
         print('Connect your agents in Connections. Display settings and updates use Chrome and USB.')
+        (directory/'transaction.json').unlink()
         return settings
     except BaseException:
-        current=demand.config(directory)
-        if current.get('marker')==demand.MARKER:
-            try:demand.stop_ingress(directory,paused=True);demand.bootout(current,timeout=10)
-            except (OSError,RuntimeError,subprocess.SubprocessError):pass
-        for name,data in backup.items():
-            if data is None:(root/name).unlink(missing_ok=True)
-            else:replace(root/name,data,0o700 if name!='current-release' else 0o600)
-        if installed:
-            demand.atomic(directory/'demand.json',previous)
-            if previous.get('enabled') and not previous.get('paused'):
-                with demand.gate(directory):demand.create_demand(directory,previous)
-                demand.activate(directory,previous)
-        else:
-            demand.atomic(directory/'demand.json',{'marker':demand.MARKER,'enabled':False,'paused':True,
-                'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(launcher)})
-            if old_pre:
-                pre.atomic(legacy/'mac-preflight.json',old_pre)
-                if pre.accepted(old_pre,time.time()):pre.register(old_pre);pre.wake(legacy)
-        from agent_pets_daemon.session_store import write_json_atomic
-        for source in selected:
-            configure(source,directory,remove=True)
-            if source_directory!=directory:configure(source,source_directory,remove=True)
-            path=config_path(source)
-            current=json.loads(path.read_text(encoding='utf-8-sig'))
-            for event,groups in originals[source].items():
-                target=current.setdefault('hooks',{}).setdefault(event,[])
-                for saved in groups:
-                    original=saved['group'];index=min(saved['index'],len(target))
-                    if saved['others']:
-                        matches=[g for g in target if isinstance(g,dict) and
-                            {k:v for k,v in g.items() if k!='hooks'}=={k:v for k,v in original.items() if k!='hooks'} and
-                            all(h in g.get('hooks',[]) for h in saved['others'])]
-                        if matches:
-                            found=matches[0];hooks=found['hooks'][:]
-                            for position,handler in enumerate(original['hooks']):
-                                if handler in saved['owned']:hooks.insert(min(position,len(hooks)),handler)
-                            found['hooks']=hooks;continue
-                    target.insert(index,{**original,'hooks':saved['owned']})
-            write_json_atomic(path,current)
+        recover(directory,root)
         raise
 
 
 def command(action):
     if action=='status':return _command(action)
-    with maintenance_lock(profile()):return _command(action)
+    with maintenance_lock(profile()):
+        from .gift_transaction import recover
+        recover(profile(),install_root())
+        return _command(action)
 
 
 def _command(action):
@@ -220,7 +192,10 @@ def _command(action):
         root=install_root();python=root/'releases'/version/'venv/bin/python'
         if not (root/'releases'/version/'verified.json').is_file():raise RuntimeError('The previous runtime is incomplete')
         subprocess.run([str(python),'-m','agent_pets_habitat.cli','self-test'],check=True)
-        pointer=(root/'current-release').read_bytes()
+        from .gift_transaction import begin,recover
+        files=('agent-pets','current-release','demand-runner','demand-startup')
+        begin(directory,root,previous=settings,old_pre={},source=directory,selected=[],originals={},paths={},
+              backup={name:(root/name).read_bytes() if (root/name).exists() else None for name in files})
         try:
             quiesce(directory,settings)
             replace(root/'current-release',(version+'\n').encode(),0o600)
@@ -235,15 +210,9 @@ def _command(action):
                 if not demand.activate(directory,updated):raise RuntimeError('Could not register the previous release')
                 verified_worker(directory,updated)
         except BaseException:
-            attempted=demand.config(directory)
-            demand.stop_ingress(directory,paused=True)
-            demand.bootout(attempted,timeout=10)
-            replace(root/'current-release',pointer,0o600)
-            demand.atomic(directory/'demand.json',settings)
-            if settings.get('enabled') and not settings.get('paused'):
-                with demand.gate(directory):demand.create_demand(directory,settings)
-                demand.activate(directory,settings)
+            recover(directory,root)
             raise
+        (directory/'transaction.json').unlink()
         print('Restored the previous on-demand release.');return
     if action=='status':
         from .desktop import control

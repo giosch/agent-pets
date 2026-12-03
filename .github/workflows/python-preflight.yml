@@ -69,3 +69,31 @@ jobs:
         with:
           name: python-mac-preflight-native
           path: candidate/
+  launchd-semantics:
+    needs: candidate
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-mac-preflight
+          path: candidate/
+      - name: Exercise demand lifecycle on an available non-target Mac
+        env:
+          AGENT_PETS_CI_NON_TARGET: '1'
+        run: |
+          wheel=$(python -c 'from pathlib import Path; print(next(Path("candidate").glob("*.whl")).resolve().as_uri())')
+          uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
+          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demand-nontarget-proof
+          path: demand-ci.json

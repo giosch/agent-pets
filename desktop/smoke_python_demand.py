@@ -1,6 +1,7 @@
 """Native launchd demand, idle exit and bounded pre-interpreter-failure proof."""
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import time
@@ -10,6 +11,16 @@ from agent_pets_habitat.adapters import Signal
 from agent_pets_habitat.desktop import control
 from agent_pets_habitat.inbox import enqueue,pending
 from agent_pets_habitat.installation import atomic as replace
+from agent_pets_habitat import mac_preflight as pre
+
+architecture=platform.machine()
+if os.environ.get('AGENT_PETS_CI_NON_TARGET')=='1':
+    # Test launchd semantics on available Intel runners; never label this ARM proof.
+    from unittest.mock import patch
+    target_check=pre.supported
+    def semantic_supported():
+        with patch.object(pre.platform,'machine',return_value='arm64'):return target_check()
+    pre.supported=semantic_supported
 
 
 def wait(predicate,seconds=25):
@@ -21,7 +32,7 @@ def wait(predicate,seconds=25):
     raise RuntimeError('Demand CI condition did not arrive')
 
 
-report={'hardware_and_tcc':'not tested on CI'}
+report={'hardware_and_tcc':'not tested on CI','architecture':architecture,'target_architecture':architecture=='arm64'}
 directory=gift.profile();root=gift.install_root()
 try:
     settings=gift.setup(no_open=True)

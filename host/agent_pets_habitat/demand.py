@@ -205,11 +205,11 @@ def _bootout(settings,timeout=2):
 def rotate(directory,expected_generation,*,allow_paused=False,nonblocking=False):
     try:
         with activation_gate(directory,blocking=not nonblocking):
-            return _rotate(directory,expected_generation,allow_paused=allow_paused)
+            return _rotate(directory,expected_generation,allow_paused=allow_paused,timeout=.3 if nonblocking else 2)
     except BlockingIOError:return None
 
 
-def _rotate(directory,expected_generation,*,allow_paused=False):
+def _rotate(directory,expected_generation,*,allow_paused=False,timeout=2):
     from .installation import atomic as replace
     with gate(directory):
         settings=config(directory)
@@ -223,7 +223,7 @@ def _rotate(directory,expected_generation,*,allow_paused=False):
         if old.exists():
             (directory/'backlog').mkdir(exist_ok=True,mode=0o700)
             os.replace(old,directory/'backlog'/expected_generation)
-    try:_bootout(previous,timeout=2)
+    try:_bootout(previous,timeout=timeout)
     except (OSError,RuntimeError,subprocess.SubprocessError):
         with gate(directory):
             latest=config(directory)

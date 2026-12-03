@@ -82,3 +82,28 @@ def test_upgrade_failure_restores_runtime_pointer_and_paused_upgrade_stays_pause
     result=gift.setup(no_open=True)
     assert result['paused'] is True
     assert not list((state/'wake').glob('*/run'))
+
+
+def test_interrupted_switch_journal_is_recovered_before_next_maintenance(install_world,monkeypatch):
+    from agent_pets_habitat.gift_transaction import begin,recover
+    root,state,legacy=install_world
+    root.mkdir();state.mkdir()
+    old={'marker':demand.MARKER,'enabled':True,'paused':True,'activation':'ready','generation':'a'*32,
+         'version':'0.2.0a3','directory':str(state),'launcher':str(root/'agent-pets'),'runner':str(root/'demand-runner')}
+    demand.atomic(state/'demand.json',old)
+    (root/'current-release').write_text('0.2.0a3\n');(root/'agent-pets').write_text('old launcher')
+    files=('agent-pets','current-release','demand-runner','demand-startup')
+    begin(state,root,previous=old,old_pre={},source=state,selected=[],originals={},paths={},
+          backup={name:(root/name).read_bytes() if (root/name).exists() else None for name in files})
+    # Process disappeared after selecting the new pointer; no Python finally ran.
+    (root/'current-release').write_text('broken-candidate\n');(root/'agent-pets').write_text('broken launcher')
+    demand.atomic(state/'demand.json',{**old,'generation':'b'*32,'activation':'registering','paused':False})
+    demand.create_demand(state,demand.config(state))
+    with patch.object(demand,'activate') as activated:
+        assert recover(state,root)
+        activated.assert_not_called()
+    assert (root/'current-release').read_text()=='0.2.0a3\n'
+    assert (root/'agent-pets').read_text()=='old launcher'
+    assert demand.config(state)['paused']
+    assert not list((state/'wake').glob('*/run'))
+    assert not (state/'transaction.json').exists()
