@@ -40,7 +40,11 @@ def win_sign(path):
         run("signtool","sign","/sha1",cert,"/fd","SHA256","/tr","http://timestamp.digicert.com","/td","SHA256",path)
 
 
-def build(dest, version):
+def build(dest, version, firmware=None, channel="desktop"):
+    if firmware is not None:
+        sys.path.insert(0,str(ROOT/"host"))
+        from agent_pets_habitat.companion import firmware_payload
+        firmware_payload(firmware)
     dest.mkdir(parents=True,exist_ok=True)
     system = platform.system().lower()
     machine = platform.machine().lower()
@@ -50,6 +54,15 @@ def build(dest, version):
         data = [(ROOT/"assets/habitat","assets/habitat"),(ROOT/"assets/svg-animations","assets/svg-animations"),
                 (ROOT/"host/agent_pets_habitat/web","agent_pets_habitat/web"),(RES,"agent_pets_habitat/install_resources")]
         flags = []
+        if firmware is not None:
+            recipient_firmware = work / "recipient-firmware"
+            recipient_firmware.mkdir()
+            for name in ("firmware.bin", "release.json"):
+                shutil.copyfile(firmware/name, recipient_firmware/name)
+            data.append((recipient_firmware,"agent_pets_habitat/firmware"))
+        if system == "darwin" and channel == "gift":
+            flags.extend(["--windowed", "--osx-bundle-identifier", "io.agentpets.desktop"])
+        flags.extend(["--collect-all", "serial", "--collect-all", "bleak", "--collect-all", "hid"])
         if system == "windows":
             shim = work/"agent-pets.exe"
             compile_windows("WindowsLauncher.cs",shim,subsystem="exe")
@@ -65,6 +78,30 @@ def build(dest, version):
         run(sys.executable,"-m","PyInstaller","--noconfirm","--onedir","--name","habitat-runtime",
             "--specpath",work,"--workpath",work/"pyi","--distpath",work/"dist",*flags,ROOT/"host/habitat.py")
         app = work/"dist/habitat-runtime"
+        if system == "darwin" and channel == "gift":
+            bundle = work/"dist/habitat-runtime.app"
+            info_path = bundle/"Contents/Info.plist"
+            info = plistlib.loads(info_path.read_bytes())
+            info.update(CFBundleIdentifier="io.agentpets.desktop", CFBundleName="Agent Pets Habitat",
+                        CFBundleVersion=version, CFBundleShortVersionString=version, LSUIElement=True,
+                        LSMinimumSystemVersion="15.0",
+                        NSBluetoothAlwaysUsageDescription="Agent Pets connects to your pet display over Bluetooth.")
+            info_path.write_bytes(plistlib.dumps(info))
+            embedded = bundle/"Contents/Frameworks/agent_pets_habitat"
+            embedded.mkdir(parents=True, exist_ok=True)
+            (embedded/"release_channel.json").write_text(json.dumps({"channel":channel}))
+            if os.environ.get("MACOS_SIGN_IDENTITY"):
+                run("codesign","--force","--deep","--timestamp","--options","runtime","--sign",os.environ["MACOS_SIGN_IDENTITY"],bundle)
+            else:
+                run("codesign","--force","--deep","--sign","-",bundle)
+            app = work/"payload"
+            target_app = app/"desktop-assets/Agent Pets Habitat.app"
+            target_app.parent.mkdir(parents=True)
+            shutil.copytree(bundle,target_app,symlinks=True)
+            # Installer/self-test shims run the staged bundle; installed entry
+            # points always run the full app at the stable Applications path.
+            (app/"habitat-runtime").write_text('#!/bin/sh\nexec "$(dirname -- "$0")/desktop-assets/Agent Pets Habitat.app/Contents/MacOS/habitat-runtime" "$@"\n')
+            (app/"habitat-runtime").chmod(0o755)
         if system == "windows" and os.environ.get("WINDOWS_SIGN_THUMBPRINT"):
             for path in app.rglob("*"):
                 if path.suffix.lower() in {".dll",".pyd",".exe"}:
@@ -72,7 +109,7 @@ def build(dest, version):
                     if verified.returncode:
                         win_sign(path)
             run("signtool","verify","/pa",app / "habitat-runtime.exe")
-        if system == "darwin":
+        if system == "darwin" and channel != "gift":
             shortcut = app / "desktop-assets/Agent Pets Habitat.app"
             binary = shortcut / "Contents/MacOS"
             binary.mkdir(parents=True)
@@ -83,7 +120,7 @@ def build(dest, version):
             mac_sign(shortcut)
         files = {p.relative_to(app).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in sorted(app.rglob("*")) if p.is_file()}
-        (app/"release.json").write_text(json.dumps({"version":version,"files":files},sort_keys=True), encoding="utf-8")
+        (app/"release.json").write_text(json.dumps({"version":version,"channel":channel,"files":files},sort_keys=True), encoding="utf-8")
         if system == "windows":
             archive = work/"habitat.zip"
             with ZipFile(archive,"w",ZIP_DEFLATED) as z:
@@ -143,8 +180,12 @@ if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--version",default="0.1.0")
+    parser.add_argument("--firmware", type=Path, help="Directory containing verified firmware.bin and release.json")
+    parser.add_argument("--channel", choices=("desktop","gift"), default="desktop")
     args=parser.parse_args()
+    if args.channel == "gift" and args.firmware is None:
+        parser.error("Gift releases must include --firmware")
     import re
     if not re.fullmatch(r"\d+\.\d+\.\d+",args.version):
         parser.error("Use a three-part desktop release version")
-    build(args.out.resolve(),args.version)
+    build(args.out.resolve(),args.version,args.firmware,args.channel)

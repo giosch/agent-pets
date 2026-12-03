@@ -89,6 +89,16 @@ class HidDisplayTests(unittest.TestCase):
                 display.send(b'{"sessions":[]}', 5)
             self.assertFalse(display.connected)
 
+    def test_rejected_heartbeat_allows_full_snapshot_on_same_handle(self):
+        device = FakeHid()
+        device.result = 1
+        display = HidDisplay(device, {})
+        with self.assertRaises(ValueError):
+            display.send(b'{"hb":"revision","t":100}', 5)
+        self.assertTrue(display.connected)
+        device.result = 0
+        display.send(b'{"sessions":[]}', 6)
+
     def test_discovery_filters_other_collections_and_serial(self):
         entries = [{"usage_page": 1, "usage": 6},
                    {"usage_page": 0xFF00, "usage": 1, "serial_number": "one"},

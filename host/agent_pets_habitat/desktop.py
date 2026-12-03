@@ -185,6 +185,8 @@ def login(directory, enabled=None):
             except FileNotFoundError:
                 return False
     if sys.platform == "darwin":
+        if getattr(sys, "frozen", False) and (Path.home()/"Applications/Agent Pets Habitat.app/Contents/MacOS/habitat-runtime").is_file():
+            argv = [str(Path.home()/"Applications/Agent Pets Habitat.app/Contents/MacOS/habitat-runtime"), "--state-dir", str(directory), "serve"]
         path = Path.home() / "Library/LaunchAgents/io.agentpets.habitat.plist"
         content = plistlib.dumps({"Label":"io.agentpets.habitat", "ProgramArguments":argv, "RunAtLoad":True})
     else:

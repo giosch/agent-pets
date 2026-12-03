@@ -105,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                 count = len(host.habitat.listeners)
                 last = dict(host.habitat.last_events)
             data = {"displays": count, "login": login(host.directory), "version": installed_version(),
+                    "device": host.companion.snapshot() if hasattr(host, "companion") else {},
                     "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
             self._send(json.dumps(data).encode(), "application/json")
         elif url.path == "/v1/themes":
@@ -181,8 +182,13 @@ class Handler(BaseHTTPRequestHandler):
                     uninstall_from_settings(host.directory, data["purge"])
                 elif action == "updates":
                     result = check_updates()
+                elif action in {"device-update", "device-pair", "device-find"}:
+                    host.companion.request({"device-update":"update", "device-pair":"pair", "device-find":"find"}[action])
                 elif action == "finish":
-                    (host.directory / "setup-complete").touch()
+                    if hasattr(host, "companion") and host.companion.saved.get("unit"):
+                        host.companion.request("finish")
+                    else:
+                        (host.directory / "setup-complete").touch()
                 elif action == "stop":
                     self._send(b"{}", "application/json")
                     host.shutdown()

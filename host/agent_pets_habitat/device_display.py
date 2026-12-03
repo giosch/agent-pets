@@ -8,9 +8,9 @@ import sys
 import threading
 
 from agent_pets_daemon.session_store import write_json_atomic
-from .bluetooth_display import SERVICE_UUID, RX_UUID, TX_UUID, paired_devices, select_paired_device, send_snapshot, connection_status
+from .bluetooth_display import SERVICE_UUID, RX_UUID, TX_UUID, RecordRejected, paired_devices, select_paired_device, send_snapshot
 from .hid_display import HidDisplay
-from .serial_display import DisplayState, read_events
+from .serial_display import DisplayState, DisplayUpdates, read_events
 
 
 async def hid_call(function, *args):
@@ -55,12 +55,16 @@ class GattDisplay:
 
 
 @asynccontextmanager
-async def gatt_connection(device):
+async def gatt_connection(device, expected_unit=None, timeout=45):
     from bleak import BleakClient
-    async with BleakClient(device, pair=False, timeout=45,
+    async with BleakClient(device, pair=False, timeout=timeout,
                            winrt={"use_cached_services": False}) as client:
         if client.services.get_service(SERVICE_UUID) is None:
             raise ValueError("Paired device does not provide the habitat GATT service")
+        if expected_unit:
+            serial = await client.read_gatt_char("00002a25-0000-1000-8000-00805f9b34fb")
+            if bytes(serial).decode("ascii") != expected_unit:
+                raise ValueError("Bluetooth device is not the enrolled pet")
         display = GattDisplay(client, device)
         await client.start_notify(TX_UUID, lambda _, data: display.acks.put_nowait(bytes(data)))
         await client.write_gatt_char(RX_UUID, b"\n", response=True)
@@ -81,8 +85,7 @@ async def stream(display, directory, url, next_sequence, transport, serial, hid_
     state = DisplayState()
     threading.Thread(target=read_events, args=(directory, url, messages, stop), daemon=True).start()
     announced = False
-    last_record = None
-    last_status = -1.0
+    updates = DisplayUpdates()
     backend_announced = None
     last_check = asyncio.get_running_loop().time()
     try:
@@ -113,24 +116,21 @@ async def stream(display, directory, url, next_sequence, transport, serial, hid_
                         break
                 except Empty:
                     break
-            if backend_announced != state.online or now - last_status >= 1:
-                await send_record(display, connection_status(state.online), next_sequence())
-                last_status = now
-                if backend_announced != state.online:
-                    last_record = None
-                    print("Habitat backend online" if state.online else "PC connection active; habitat backend unavailable", flush=True)
-                    backend_announced = state.online
-            if not state.online:
+            record = updates.next_record(state, now)
+            if record is None:
                 await asyncio.sleep(.1)
                 continue
-            record = state.record()
-            if record == last_record:
-                await asyncio.sleep(.1)
-                continue
-            await send_record(display, record, next_sequence())
-            last_record = record
-            state.acknowledge()
-            if not announced:
+            try:
+                await send_record(display, record, next_sequence())
+            except RecordRejected:
+                if updates.resync_after_rejection():
+                    continue
+                raise
+            updates.accepted(state)
+            if backend_announced != state.online:
+                print("Habitat backend online" if state.online else "PC connection active; habitat backend unavailable", flush=True)
+                backend_announced = state.online
+            if state.online and not announced:
                 if display.kind == "GATT":
                     write_json_atomic(directory / "bluetooth-display.json",
                                       {"address": display.device.address, "name": display.device.name})

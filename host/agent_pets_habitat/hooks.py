@@ -36,6 +36,10 @@ def config_path(source: str) -> Path:
 
 def launch_command():
     if getattr(sys, "frozen", False):
+        if sys.platform == "darwin":
+            stable = Path.home() / "Library/Application Support/AgentPetsDesktop/agent-pets"
+            if stable.is_file():
+                return [str(stable)]
         return [str(Path(os.environ.get("AGENT_PETS_LAUNCHER", sys.executable)).resolve())]
     packaged_cli = Path(__file__).with_name("cli.py")
     # Keep the venv interpreter path (resolving it can escape the venv on Unix).

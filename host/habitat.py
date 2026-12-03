@@ -64,6 +64,9 @@ def serve(args, directory):
             if args.demo:
                 threading.Thread(target=run_demo, args=(habitat, stop), daemon=True).start()
             else:
+                from agent_pets_habitat.companion import Companion
+                server.companion = Companion(habitat, directory)
+                server.companion.start()
                 server.drain()
                 write_json_atomic(info, {"port": server.server_port, "key": server.key, "management": server.management,
                                          "inbox": True, "pid": os.getpid()})
@@ -78,6 +81,7 @@ def serve(args, directory):
             finally:
                 stop.set()
                 if not args.demo:
+                    server.companion.close()
                     info.unlink(missing_ok=True)
 
 
@@ -130,10 +134,10 @@ def main():
         from agent_pets_habitat.serial_display import run
         run(args.port, directory, args.url)
     elif args.command == "desktop-install":
-        from agent_pets_habitat.installation import activate
+        from agent_pets_habitat.installation import activate, installer_payload
         if not getattr(sys, "frozen", False):
             parser.error("Run the downloaded desktop installer")
-        activate(Path(sys.executable).parent, directory, not args.no_open)
+        activate(installer_payload(sys.executable), directory, not args.no_open)
     elif args.command == "rollback-desktop":
         from agent_pets_habitat.installation import rollback
         rollback(directory)

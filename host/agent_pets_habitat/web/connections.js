@@ -60,6 +60,13 @@ async function refresh() {
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
   el("status").textContent = "Host running" + (data.version ? " · v" + data.version : "") + " · " + data.displays + (data.displays === 1 ? " habitat display" : " habitat displays");
+  const device = data.device || {};
+  el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
+  el("device-find").hidden = device.state === "connected";
+  el("device-find").disabled = !key;
+  el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
+  el("device-update").hidden = !device.can_update;
+  el("device-update").disabled = !key;
   el("login").checked = data.login;
   el("uninstaller").hidden = !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
@@ -126,3 +133,10 @@ async function poll() {
   if (!stopped) setTimeout(poll, 3000);
 }
 poll();
+
+for (const name of ["device-pair", "device-update", "device-find"]) {
+  el(name).onclick = async () => {
+    try { await action(name); await refresh(); }
+    catch(e) { el("feedback").textContent = e.message; }
+  };
+}

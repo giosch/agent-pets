@@ -11,6 +11,7 @@ struct PowerPolicy {
     stage = Stage::Eco; last = now; return consumed;
   }
   constexpr Stage tick(uint32_t now) {
+    if (stage == Stage::Off) return stage;
     uint32_t age = now - last;
     stage = !timeout || age < timeout ? Stage::Eco
           : age - timeout < warning ? Stage::Dimming : Stage::Off;
@@ -37,3 +38,12 @@ constexpr bool powerPolicyChecks() {
   return p.level(200,1000)==200 && p.level(200,2500)==20;
 }
 static_assert(powerPolicyChecks(), "Idle boundaries, wake consumption, disabled timeout and timer wrap must hold");
+
+constexpr bool staysOffAcrossWrap() {
+  PowerPolicy p;
+  p.interact(100);
+  return p.tick(310100) == PowerPolicy::Stage::Off &&
+         p.tick(99) == PowerPolicy::Stage::Off && p.tick(100) == PowerPolicy::Stage::Off &&
+         p.interact(101) && p.stage == PowerPolicy::Stage::Eco;
+}
+static_assert(staysOffAcrossWrap());

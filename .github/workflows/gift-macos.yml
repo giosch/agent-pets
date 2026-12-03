@@ -1,0 +1,86 @@
+name: macOS gift
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Test package version
+        default: "0.1.0"
+        required: true
+  push:
+    branches: ['codex/macos-gift-setup']
+    tags: ['gift-v*']
+permissions:
+  contents: read
+concurrency:
+  group: gift-release
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Pinned firmware dependencies
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.13 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install 'LovyanGFX@1.3.0' 'NimBLE-Arduino@2.5.2'
+          git clone https://github.com/JasonBolbach/ES3C35P.git "$HOME/Documents/Arduino/libraries/ES3C35P"
+          git -C "$HOME/Documents/Arduino/libraries/ES3C35P" checkout 64a7cfb496bfa9417c22d361e50c853d4dc21d2f
+      - name: Build firmware and companion
+        env:
+          GIFT_VERSION: ${{ inputs.version }}
+        run: |
+          test "$(uname -m)" = arm64
+          version="${GIFT_VERSION:-0.1.0}"
+          if [[ "$GITHUB_REF" == refs/tags/gift-v* ]]; then version="${GITHUB_REF#refs/tags/gift-v}"; fi
+          python -m pip install -r desktop/requirements-build.txt pytest
+          python tools/build_gift_firmware.py --version "$version" --build-id "$GITHUB_SHA" --out gift-firmware
+          PYTHONPATH=host python -m pytest host/tests/test_gift_companion.py -q
+          python desktop/build.py --out installers --version "$version" --channel gift --firmware gift-firmware
+          python desktop/smoke_gift_install.py "$(find installers -name '*.dmg' -print -quit)"
+          mkdir site-output
+          cp -R site/. site-output/
+          python tools/gift_site_release.py --version "$version" --package "$(find installers -name '*.dmg' -print -quit)" --out site-output/release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-gift
+          path: |
+            installers/
+            gift-firmware/
+      - uses: actions/upload-pages-artifact@v3
+        if: startsWith(github.ref, 'refs/tags/gift-v')
+        with:
+          path: site-output
+  publish:
+    if: startsWith(github.ref, 'refs/tags/gift-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-gift
+          path: release
+      - name: Publish gift package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/installers/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Agent Pets gift ${GITHUB_REF_NAME#gift-v}" --generate-notes
+  pages:
+    if: startsWith(github.ref, 'refs/tags/gift-v')
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

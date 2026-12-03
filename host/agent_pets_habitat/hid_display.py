@@ -1,10 +1,11 @@
 """Vendor-defined Agent Pets HID reports, shared across desktop OSes."""
 import struct
+import json
 import importlib
 import sys
 import time
 
-from .bluetooth_display import packet
+from .bluetooth_display import RecordRejected, packet
 
 VENDOR_ID = 0x303A
 PRODUCT_ID = 0xA937
@@ -116,9 +117,14 @@ class HidDisplay:
                     next_status = time.monotonic() + .2
                 if reply[1] == sequence:
                     if reply[0]:
-                        raise ValueError("HID display rejected the snapshot")
+                        raise RecordRejected("HID display rejected the snapshot")
                     return
             raise TimeoutError("HID display did not acknowledge the snapshot")
+        except RecordRejected:
+            # A rejected heartbeat requests a full snapshot on the same link.
+            if "hb" not in json.loads(record):
+                self.connected = False
+            raise
         except (OSError, ValueError):
             self.connected = False
             raise
