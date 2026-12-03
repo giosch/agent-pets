@@ -14,7 +14,7 @@ FQBN = "esp32:esp32:esp32s3:FlashMode=qio,FlashSize=16M,PSRAM=opi,PartitionSchem
 
 def manifest(image, version, build):
     fields = [image[i:i+24].split(b"\0", 1)[0].decode("ascii") for i in (296,320,344)]
-    if image[288:296] != b"APGIFT1\0" or fields != ["es3c35p", "ab4m-v1", version]:
+    if image[0] != 0xe9 or image[288:296] != b"APGIFT1\0" or fields != ["es3c35p", "ab4m-v1", version]:
         raise ValueError("Compiled image identity or descriptor placement is wrong")
     if len(image) > 0x400000:
         raise ValueError("Gift firmware does not fit its 4 MiB slot")

@@ -31,6 +31,7 @@ jobs:
           arduino-cli lib install 'LovyanGFX@1.3.0' 'NimBLE-Arduino@2.5.2'
           git clone https://github.com/JasonBolbach/ES3C35P.git "$HOME/Documents/Arduino/libraries/ES3C35P"
           git -C "$HOME/Documents/Arduino/libraries/ES3C35P" checkout 64a7cfb496bfa9417c22d361e50c853d4dc21d2f
+          printf '%s\n' 'name=ES3C35P' 'version=1.0.1' 'author=Jason Bolbach' 'maintainer=Agent Pets' 'sentence=Pinned ES3C35P LovyanGFX board driver' 'paragraph=Board driver used by the gift firmware' 'category=Display' 'url=https://github.com/JasonBolbach/ES3C35P' 'architectures=esp32' 'includes=LGFX_ES3C35P.hpp' 'depends=LovyanGFX' > "$HOME/Documents/Arduino/libraries/ES3C35P/library.properties"
       - name: Build firmware and companion
         env:
           GIFT_VERSION: ${{ inputs.version }}

@@ -25,7 +25,7 @@ def firmware_payload(folder=FIRMWARE):
     data = (folder / "firmware.bin").read_bytes()
     if len(data) != manifest["size"] or hashlib.sha256(data).hexdigest() != manifest["sha256"]:
         raise ValueError("Display firmware is incomplete or corrupt")
-    if len(data) < 368 or data[288:296] != b"APGIFT1\0":
+    if len(data) < 368 or data[0] != 0xe9 or data[288:296] != b"APGIFT1\0":
         raise ValueError("Display firmware has no product identity")
     fields = [data[i:i+24].split(b"\0", 1)[0].decode("ascii") for i in (296, 320, 344)]
     if fields != [manifest["board"], manifest["layout"], manifest["version"]]:
@@ -252,10 +252,12 @@ class Companion:
         next_probe = 0
 
         async def disconnect():
-            nonlocal link, context, updates
+            nonlocal link, context, updates, messages
             old_link, old_context = link, context
             link = context = None
             updates = DisplayUpdates()
+            self.habitat.unsubscribe(messages)
+            messages = self.habitat.subscribe()
             state.apply(self.habitat.snapshot())
             if old_context:
                 await old_context.__aexit__(None, None, None)
@@ -269,6 +271,12 @@ class Companion:
             while not self.stop_event.is_set():
                 try:
                     now = time.monotonic()
+                    # The backend drops slow subscribers instead of blocking hooks.
+                    # A long firmware transfer or OS discovery can fill the queue.
+                    with self.habitat.lock:
+                        subscribed = messages in self.habitat.listeners
+                    if not subscribed:
+                        messages = self.habitat.subscribe()
                     while True:
                         try:
                             state.apply(messages.get_nowait())
@@ -308,7 +316,11 @@ class Companion:
                         if (not link or link.kind != "USB") and now >= self.wireless_until:
                             usb = self.find_usb()
                             if usb:
-                                await disconnect()
+                                try:
+                                    await disconnect()
+                                except BaseException:
+                                    usb.close()
+                                    raise
                                 link = usb
                                 self.saved.update(unit=link.info["unit"], name="Agent Pets")
                                 write_json_atomic(self.saved_path, self.saved)

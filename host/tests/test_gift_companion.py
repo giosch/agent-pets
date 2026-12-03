@@ -11,7 +11,7 @@ from agent_pets_habitat.companion import USBLink, Companion, firmware_payload, t
 
 
 def image():
-    return bytes(288) + struct.pack('8s24s24s24s',b'APGIFT1',b'es3c35p',b'ab4m-v1',b'0.2.0') + bytes(1800)
+    return b'\xe9' + bytes(287) + struct.pack('8s24s24s24s',b'APGIFT1',b'es3c35p',b'ab4m-v1',b'0.2.0') + bytes(1800)
 
 
 def payload(folder):
