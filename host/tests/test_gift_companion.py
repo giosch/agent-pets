@@ -119,6 +119,15 @@ def test_controller_cancels_pending_bluetooth_and_unsubscribes(tmp_path):
     assert not habitat.listeners
 
 
+def test_wireless_is_not_opened_before_explicit_setup(tmp_path):
+    import asyncio
+    controller=Companion(None,tmp_path)
+    controller.saved={'unit':'ABCDEF123456'}
+    with patch('agent_pets_habitat.hid_display.HidDisplay.open') as opened:
+        assert asyncio.run(controller.bluetooth())==(None,None)
+        opened.assert_not_called()
+
+
 def test_unrelated_espressif_board_is_not_probed(tmp_path):
     from types import SimpleNamespace
     controller=Companion(None,tmp_path)

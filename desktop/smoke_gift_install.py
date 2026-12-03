@@ -28,6 +28,7 @@ def main(package):
         info=plistlib.loads((app/"Contents/Info.plist").read_bytes())
         assert info["CFBundleIdentifier"]=="io.agentpets.desktop"
         assert info["NSBluetoothAlwaysUsageDescription"]
+        run("codesign","--verify","--deep","--strict",app)
         stable=home/"Library/Application Support/AgentPetsDesktop/agent-pets"
         run(stable,"self-test")
         run(stable,"install-hooks","both")

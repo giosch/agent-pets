@@ -212,11 +212,11 @@ class Companion:
         return None
 
     async def bluetooth(self):
+        unit = self.saved.get("unit")
+        if not unit or not self.saved.get("wireless"):
+            return None, None
         from .hid_display import HidDisplay
         from .device_display import hid_call, gatt_connection
-        unit = self.saved.get("unit")
-        if not unit:
-            return None, None
         try:
             hid = await hid_call(HidDisplay.open, unit)
             if hid:
@@ -302,6 +302,8 @@ class Companion:
                             continue
                         if action == "pair":
                             link.command({"type": "ble_pair"}, "ble_pair")
+                            self.saved["wireless"] = True
+                            write_json_atomic(self.saved_path, self.saved)
                             self.wireless_until = now+120
                             await disconnect()
                             self.set_status(state="pairing", transport=None, message="Choose Agent Pets in your Mac’s Bluetooth settings")
