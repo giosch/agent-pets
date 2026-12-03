@@ -24,7 +24,8 @@ and **0.2.0a4** before installing; an older cached page installs the old preflig
 - [ ] Choose Go wireless, finish macOS pairing/permission if requested, and verify
       the enrolled pet before unplugging USB. Send another real prompt in each
       agent over Bluetooth.
-- [ ] Close Terminal and Chrome. New real agent events must still reach the pet.
+- [ ] Close the setup Terminal window and Chrome; keep the agent's own client or
+      terminal open. New real agent events must still reach the pet.
 - [ ] Sleep/wake with a session open; confirm new events and wireless reconnection.
 
 Setup has a bounded 15-minute hold. Verified normal USB enrollment ends that hold
@@ -40,8 +41,8 @@ least **60 awake seconds**. Use Copy status command on the test page: it must
 report `running: false` without starting the companion. Activity Monitor must
 show no Agent Pets worker or helper. The pet should show calm standby.
 
-- [ ] Start a fresh Codex CLI session and send a prompt with Terminal/browser
-      otherwise closed. The first hook wakes the installed companion and the pet.
+- [ ] Start a fresh Codex CLI session and send a prompt with the setup window and
+      browser closed. The first hook wakes the installed companion and the pet.
 - [ ] Close it, wait for standby, then repeat with Claude Code.
 - [ ] Start both agents together; both appear without duplicate delivery. End one;
       the other stays active. End both and verify idle shutdown again.
@@ -82,13 +83,16 @@ Report which transport and client was used when a failure occurred.
 
 ## Automated evidence and limits
 
-Native launchd smoke on an available **Intel** macOS runner passed for commit
-`2fca05b53c81a59aa75b1f1f6e78ce2fa24ceba1`: actual launchd PID and installed
+Native launchd smoke on an available **Intel** macOS runner passed for the exact
+published commit `c40e53f26ad2ea07c24381116d63355ef157a812`: actual launchd PID and installed
 runtime, custom hook profile paths, default 60-second idle exit with no display,
 no remaining process group, pause/resume including browser Stop, failed-upgrade
 compensation, three missing-interpreter attempts with retained backlog, and retry
-replay. [CI run](https://github.com/giosch/agent-pets/actions/runs/47143885767).
-Two subsequent recovery race fixes require their own exact-build rerun.
+replay. [CI run](https://github.com/giosch/agent-pets/actions/runs/47145038703).
+The same build passed **110 Python tests** and **8 browser protocol tests**.
+The wheel SHA-256 is
+`173a118559a112b15c8cfe3982745ffd2723be7c41166554f2e585e2a1d702b8`.
+[Published artifact and reports](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a4).
 
 That Intel result does **not** establish Apple-silicon native library compatibility,
 physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the

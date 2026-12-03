@@ -23,7 +23,8 @@ installer, or permanently open Terminal/browser is part of this direction.
 3. **Full lifecycle: candidate implemented; acceptance pending.** Durable demand,
    awake-time owner/session tracking, bounded restart, idle shutdown and
    transactional maintenance are implemented in candidate 0.2.0a4. Native Intel
-   launchd smoke passed; final recovery fixes are being rerun. Apple-silicon
+   launchd smoke passed for the exact published artifact, as did 110 Python tests
+   and 8 browser protocol tests. Apple-silicon CI remains queued; physical
    hardware checks remain manual. [Current checklist](mac-lifecycle-qa.md).
 4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
    bad images, lost ACKs, startup rollback and retained settings/bonds.
