@@ -161,9 +161,9 @@ def _setup(expected_hash=None,*,no_open=False):
         if not settings['paused'] and not demand.activate(directory,settings,blocking=True):raise RuntimeError('Could not register the installed companion')
         info=verified_worker(directory,settings) if not settings['paused'] else None
         if not no_open and info:
+            subprocess.run(['/usr/bin/open','-b','com.google.Chrome','https://pets.giosch.com/'],check=True)
             subprocess.run(['/usr/bin/open','-b','com.google.Chrome',
                 f"http://127.0.0.1:{info['port']}/connections#manage={info['management']}"],check=True)
-            subprocess.run(['/usr/bin/open','-b','com.google.Chrome','https://pets.giosch.com/'],check=True)
         print('Agent Pets is ready. Hooks start the companion when needed; nothing starts at login.')
         print('Connect your agents in Connections. Display settings and updates use Chrome and USB.')
         (directory/'transaction.json').unlink()
