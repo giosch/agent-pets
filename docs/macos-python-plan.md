@@ -29,8 +29,13 @@ installer, or permanently open Terminal/browser is part of this direction.
    Mac model/Chrome version, explicit client-variant coverage, logout/login,
    upgrade/rollback/uninstall and fault tests remain separate checklist items.
    [Current checklist](mac-lifecycle-qa.md).
-4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
-   bad images, lost ACKs, startup rollback and retained settings/bonds.
+4. **Firmware hardware checks: partially passed, 2026-12-03.** The production
+   browser protocol running through a real USB test adapter rejected corrupt,
+   wrong-model, interrupted and cancelled transfers, then confirmed a successful
+   update from app1 to app0 with injected lost ACKs and all preferences retained.
+   Chrome UI testing stopped at the Windows browser safety guard. The second slot,
+   current failed-startup rollback, actual browser/offline tests and post-update
+   Mac Bluetooth checks remain. [Evidence and remaining checks](firmware-update-qa.md).
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted
    assembled-case physical recovery. Promote the exact accepted artifacts.
