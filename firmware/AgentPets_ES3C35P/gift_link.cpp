@@ -26,10 +26,10 @@ static uint8_t lastChunk[1024];
 static const char* text(const cJSON* r, const char* k) {
   auto v = cJSON_GetObjectItemCaseSensitive(r,k); return cJSON_IsString(v) ? v->valuestring : "";
 }
-static void reply(const char* type, bool ok, const char* error = "") {
+static void reply(const char* type, bool ok, const char* error = "", const char* requestId = nullptr) {
   cJSON* r = cJSON_CreateObject();
   cJSON_AddStringToObject(r,"event",type); cJSON_AddBoolToObject(r,"ok",ok);
-  cJSON_AddStringToObject(r,"transfer",transfer); cJSON_AddNumberToObject(r,"offset",accepted);
+  cJSON_AddStringToObject(r,"transfer",requestId?requestId:transfer); cJSON_AddNumberToObject(r,"offset",accepted);
   cJSON_AddStringToObject(r,"error",error);
   char* s=cJSON_PrintUnformatted(r); PetSerial.println(s); cJSON_free(s); cJSON_Delete(r);
 }
@@ -62,6 +62,12 @@ void giftBegin() {
 #endif
 }
 void giftRearm() { if(prefs.putBool("complete",false)==1 && !prefs.getBool("complete",true)) rebootAt=millis()+300; }
+bool giftFinish() {
+  if(busy) return false;
+  bool saved=prefs.putBool("complete",true)==1 && prefs.getBool("complete",false);
+  if(saved && welcome) rebootAt=millis()+300;
+  return saved;
+}
 void giftTick() {
   esp_task_wdt_reset();
   if (busy) { habitatInteraction(); if(millis()-touched>15000) { abortTransfer(); reply("fw_abort",false,"Transfer timed out; retry from the beginning"); } }
@@ -75,8 +81,8 @@ bool giftCommand(const cJSON* r) {
   }
   if(!strcmp(type,"setup_complete")) {
     if(busy) { reply(type,false,"Update in progress"); return true; }
-    bool saved=prefs.putBool("complete",true)==1 && prefs.getBool("complete",false);
-    reply(type,saved,saved?"":"Could not save setup"); if(saved && welcome) rebootAt=millis()+300; return true;
+    bool saved=giftFinish();
+    reply(type,saved,saved?"":"Could not save setup"); return true;
   }
   if(!strcmp(type,"setup_rearm")) { if(!busy) giftRearm(); reply(type,!busy); return true; }
   if(strncmp(type,"fw_",3)) return false;
@@ -86,14 +92,14 @@ bool giftCommand(const cJSON* r) {
     if(busy || strcmp(text(r,"board"),PET_BOARD) || strcmp(text(r,"layout"),PET_LAYOUT) ||
        !cJSON_IsNumber(size) || size->valuedouble!=size->valueint || size->valueint<400 || !target || size->valueint>int(target->size) ||
        strlen(id)!=32 || strlen(sha)!=64 || strlen(text(r,"version"))>=sizeof(expectedVersion)) {
-      reply(type,false,"Wrong product, layout, size or transfer"); return true;
+      reply(type,false,"Wrong product, layout, size or transfer",id); return true;
     }
     strlcpy(transfer,id,sizeof(transfer)); strlcpy(expectedVersion,text(r,"version"),sizeof(expectedVersion));
     total=size->valueint; accepted=0; lastLength=0;
     busy=Update.begin(total,U_FLASH) && Update.setSHA256(sha);
     if(!busy) Update.abort(); touched=millis(); habitatGiftChanged(); reply(type,busy,busy?"":"Could not prepare spare firmware slot"); return true;
   }
-  if(!busy || strcmp(text(r,"transfer"),transfer)) { reply(type,false,"No matching update"); return true; }
+  if(!busy || strcmp(text(r,"transfer"),transfer)) { reply(type,false,"No matching update",text(r,"transfer")); return true; }
   touched=millis();
   if(!strcmp(type,"fw_abort")) { abortTransfer(); reply(type,true); return true; }
   if(!strcmp(type,"fw_chunk")) {

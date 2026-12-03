@@ -185,10 +185,19 @@ def read_events(directory, url, messages, stop):
         stop.wait(2)
 
 
+def is_software_cdc(info):
+    unit = info.serial_number or ""
+    # Windows' CDC driver omits the USB product string. Gift TinyUSB uses the
+    # canonical unit ID; hardware Serial/JTAG reports the colon-separated MAC.
+    return (info.product or "").startswith("Agent Pets") or (
+        info.vid == 0x303a and info.pid == 0x1001 and len(unit) == 12 and
+        all(c in "0123456789abcdefABCDEF" for c in unit))
+
+
 def software_cdc(port):
     try:
         from serial.tools.list_ports import comports
-        return any(p.device == port and (p.product or "").startswith("Agent Pets") for p in comports())
+        return any(p.device == port and is_software_cdc(p) for p in comports())
     except (ImportError, AttributeError):
         return False
 

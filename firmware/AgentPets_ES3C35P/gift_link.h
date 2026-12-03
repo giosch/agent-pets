@@ -3,6 +3,7 @@
 void giftBegin();
 void giftTick();
 bool giftCommand(const cJSON* root);
+bool giftFinish();
 bool giftBusy();
 bool giftWelcome();
 void giftRearm();

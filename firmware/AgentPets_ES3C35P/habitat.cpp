@@ -265,7 +265,7 @@ static int slotX(int slot, int count)
 
 bool habitatReceive(const cJSON* root, bool wireless)
 {
-  if (!strcmp(habitatString(root,"type"),"setup_complete")) return giftCommand(root);
+  if (!strcmp(habitatString(root,"type"),"setup_complete")) return wireless?giftFinish():giftCommand(root);
   if (giftBusy()) return false;
   const cJSON* heartbeat = cJSON_GetObjectItemCaseSensitive(root, "hb");
   if (heartbeat) {
@@ -936,7 +936,7 @@ static void drawSettings()
     const char* hint = "PC and companion connected.";
     const char* detail = "Backend is live.";
     if (seconds) { hint = "Open Bluetooth settings on your computer."; detail = "Add device > Agent Pets"; }
-    else if (linkState() == LinkState::PcOffline) { hint = "Reconnect your computer over Bluetooth."; detail = "Pairing stays saved."; }
+    else if (linkState() == LinkState::PcOffline) { hint = "Reconnect your Mac over Bluetooth."; detail = "Pairing stays saved."; }
     else if (linkState() == LinkState::CompanionOffline) { hint = "PC connected. Companion is not running."; detail = "Start the Agent Pets companion."; }
     else if (linkState() == LinkState::BackendOffline) { hint = "Companion connected. Backend not found."; detail = "Start the Agent Pets habitat backend."; }
     canvas.drawString(hint, 162, 264);
@@ -1053,13 +1053,13 @@ static void render()
   if (powerMenu) drawPowerMenu();
   else {
     if (settingsPage) drawSettings();
+    else drawHabitat(millis());
     if (giftBusy() || (giftWelcome() && !settingsPage)) {
       canvas.fillRoundRect(52, 94, 376, 112, 12, 0xFFFF);
       canvas.setTextColor(0x2104); canvas.setTextDatum(MC_DATUM);
-      canvas.drawString(giftBusy() ? "Updating your pet..." : "Welcome! Connect your Mac",240,126,2);
+      canvas.drawString(giftBusy() ? "Updating your pet..." : "Welcome! Connect to your Mac",240,126,2);
       canvas.drawString(giftBusy() ? "Keep USB connected" : "pets.giosch.com",240,168,2);
     }
-    else drawHabitat(millis());
     drawBattery();
   }
   // ST77922 hardware rotation differs from the inherited ST77916 mapping.
@@ -1332,7 +1332,11 @@ void habitatCapture()
   if (!pixels) return;
   canvas.readRectRGB(0, 0, 480, 320, pixels);
   PetSerial.println("{\"event\":\"capture\",\"bytes\":460800}");
-  PetSerial.write(pixels, 480 * 320 * 3);
+  size_t sent=0; uint32_t started=millis();
+  while (sent<480*320*3 && PetSerial && millis()-started<15000) {
+    sent+=PetSerial.write(pixels+sent, min(size_t(1024),480*320*3-sent));
+    giftTick(); delay(1);
+  }
   free(pixels);
 }
 

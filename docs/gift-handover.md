@@ -89,8 +89,9 @@ the known-good **app-only** image at 0x10000, keeping ROM mode with esptool's
 selects app0. If interrupted, repeat in ROM mode. Do not erase all flash.
 
 For initial factory provisioning only, back up flash first, write the matching
-bootloader at 0x0 and partition table at 0x8000, reset OTA selection as above,
-and write the app at 0x10000. This changes layout; never apply it to a normal
+bootloader at 0x0, partition table at 0x8000, and app at 0x10000. Verify all
+three writes before resetting OTA selection as above. This changes layout;
+never apply it to a normal
 recipient update. A fitted battery keeps the board powered when USB is removed:
 USB replug is not a substitute for RESET. Do not gift an enclosure whose
 recovery sequence you have not physically demonstrated.

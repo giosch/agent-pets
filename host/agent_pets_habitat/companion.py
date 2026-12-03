@@ -11,7 +11,7 @@ import threading
 import time
 
 from agent_pets_daemon.session_store import write_json_atomic
-from .serial_display import DisplayState, DisplayUpdates
+from .serial_display import DisplayState, DisplayUpdates, is_software_cdc
 
 BOARD = "es3c35p"
 SERIAL_UUID = "00002a25-0000-1000-8000-00805f9b34fb"
@@ -202,7 +202,7 @@ class Companion:
             raise ValueError("Connect only the pet you want to set up")
         for port in candidates:
             try:
-                link = USBLink(port.device, software_cdc=(port.product or "").startswith("Agent Pets"))
+                link = USBLink(port.device, software_cdc=is_software_cdc(port))
             except (OSError, ValueError, TimeoutError):
                 continue
             if self.saved.get("unit") and link.info["unit"] != self.saved["unit"]:

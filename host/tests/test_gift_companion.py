@@ -164,6 +164,18 @@ def test_unrelated_espressif_board_is_not_probed(tmp_path):
         probe.assert_not_called()
 
 
+def test_windows_explicit_find_preserves_tinyusb_control_lines(tmp_path):
+    from types import SimpleNamespace
+    controller=Companion(None,tmp_path)
+    port=SimpleNamespace(vid=0x303a,pid=0x1001,product=None,serial_number='ECD61B3B2B88',device='COM6')
+    with patch('serial.tools.list_ports.comports',return_value=[port]),patch('agent_pets_habitat.companion.USBLink') as probe:
+        assert controller.find_usb() is None
+        probe.assert_not_called()
+        controller.request('find')
+        controller.find_usb()
+        probe.assert_called_once_with('COM6',software_cdc=True)
+
+
 def test_installer_finds_outer_payload_of_frozen_mac_bundle(tmp_path):
     from agent_pets_habitat.installation import installer_payload
     payload=tmp_path/'runtime'
