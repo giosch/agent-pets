@@ -9,6 +9,7 @@ const names = {claude:"Claude Code", codex:"Codex"};
 const rows = {};
 let trust = "unknown";
 let stopped = false;
+let setupComplete = false;
 let lastTrustCheck = 0;
 let checkingTrust = false;
 async function action(action, fields = {}) {
@@ -59,7 +60,9 @@ async function refresh() {
   const res = await fetch("/v1/connections", {cache:"no-store"});
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
-  el("status").textContent = "Host running" + (data.version ? " · v" + data.version : "") + " · " + data.displays + (data.displays === 1 ? " habitat display" : " habitat displays");
+  el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
+  setupComplete = !!data.setup_complete;
+  el("finish").textContent = setupComplete ? "Open habitat" : "Finish setup";
   const device = data.device || {};
   el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
   el("device-find").hidden = device.state === "connected";
@@ -118,7 +121,7 @@ el("login").onchange = async () => {
   catch(e) { el("feedback").textContent = e.message; await refresh(); }
 };
 el("finish").onclick = async () => {
-  try { if (key) await action("finish"); location.assign("/"); }
+  try { if (key && !setupComplete) await action("finish"); location.assign("/"); }
   catch (error) { el("feedback").textContent = error.message; }
 };
 el("stop").onclick = async () => {

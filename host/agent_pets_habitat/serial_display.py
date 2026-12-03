@@ -185,6 +185,14 @@ def read_events(directory, url, messages, stop):
         stop.wait(2)
 
 
+def software_cdc(port):
+    try:
+        from serial.tools.list_ports import comports
+        return any(p.device == port and (p.product or "").startswith("Agent Pets") for p in comports())
+    except (ImportError, AttributeError):
+        return False
+
+
 def run(port, directory, url=None):
     try:
         import serial
@@ -201,8 +209,8 @@ def run(port, directory, url=None):
         while True:
             try:
                 with serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=2) as device:
-                    device.dtr = False
-                    device.rts = False
+                    device.dtr = software_cdc(port)
+                    device.rts = device.dtr
                     device.port = port
                     device.open()
                     announced = False

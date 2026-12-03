@@ -36,11 +36,13 @@ def firmware_payload(folder=FIRMWARE):
 class USBLink:
     kind = "USB"
 
-    def __init__(self, port):
+    def __init__(self, port, software_cdc=True):
         import serial
         self.device = serial.Serial(port=None, baudrate=115200, timeout=.1, write_timeout=2)
-        self.device.dtr = False
-        self.device.rts = False
+        # TinyUSB gates device replies on DTR; hardware Serial/JTAG must not
+        # receive the reset line sequence used by flashing tools.
+        self.device.dtr = software_cdc
+        self.device.rts = software_cdc
         self.device.port = port
         try:
             self.device.open()
@@ -200,7 +202,7 @@ class Companion:
             raise ValueError("Connect only the pet you want to set up")
         for port in candidates:
             try:
-                link = USBLink(port.device)
+                link = USBLink(port.device, software_cdc=(port.product or "").startswith("Agent Pets"))
             except (OSError, ValueError, TimeoutError):
                 continue
             if self.saved.get("unit") and link.info["unit"] != self.saved["unit"]:

@@ -105,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                 count = len(host.habitat.listeners)
                 last = dict(host.habitat.last_events)
             data = {"displays": count, "login": login(host.directory), "version": installed_version(),
+                    "setup_complete": (host.directory / "setup-complete").exists(),
                     "device": host.companion.snapshot() if hasattr(host, "companion") else {},
                     "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
             self._send(json.dumps(data).encode(), "application/json")
@@ -185,7 +186,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif action in {"device-update", "device-pair", "device-find"}:
                     host.companion.request({"device-update":"update", "device-pair":"pair", "device-find":"find"}[action])
                 elif action == "finish":
-                    if hasattr(host, "companion") and host.companion.saved.get("unit"):
+                    from .companion import FIRMWARE
+                    if hasattr(host, "companion") and (host.companion.saved.get("unit") or FIRMWARE.exists()):
                         host.companion.request("finish")
                     else:
                         (host.directory / "setup-complete").touch()

@@ -139,7 +139,7 @@ def stop_for_upgrade(directory):
     if control(directory,"ping"):
         if not control(directory,"stop"):
             raise RuntimeError("The running habitat could not be stopped")
-        for _ in range(100):
+        for _ in range(400):
             if not info_path.exists():
                 return True
             time.sleep(.05)

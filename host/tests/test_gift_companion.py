@@ -86,6 +86,20 @@ def test_late_duplicate_ack_is_ignored():
     assert reply['offset']==2048
 
 
+@pytest.mark.parametrize('native',[True,False])
+def test_software_cdc_asserts_control_lines_before_open(native):
+    class Serial:
+        def open(self):
+            assert self.dtr is native and self.rts is native
+        def write(self,data):return len(data)
+        def readline(self,size):return b'{"event":"device_info","board":"es3c35p","protocol":1,"unit":"ABCDEF123456"}'
+        def close(self):pass
+    with patch('serial.Serial',return_value=Serial()):
+        link=USBLink('TEST',software_cdc=native)
+        assert link.info['unit']=='ABCDEF123456'
+        link.close()
+
+
 def test_controller_cancels_pending_bluetooth_and_unsubscribes(tmp_path):
     import asyncio
     import agent_pets_habitat.device_display  # Keep cold imports outside the cancellation deadline.
@@ -135,3 +149,46 @@ def test_frozen_mac_hook_uses_stable_launcher_across_entrypoints(tmp_path,monkey
     stable.parent.mkdir(parents=True);stable.write_text('shim')
     monkeypatch.setattr(sys,'executable',str(tmp_path/'Applications/Agent Pets Habitat.app/Contents/MacOS/habitat-runtime'))
     assert launch_command()==[str(stable)]
+
+
+def test_usb_bluetooth_handoff_recovers_a_dropped_subscription(tmp_path):
+    import asyncio
+    import time
+    from agent_pets_habitat.model import Habitat
+    from agent_pets_habitat.adapters import Signal
+    habitat=Habitat(None)
+    controller=Companion(habitat,tmp_path)
+    plugged=threading.Event();plugged.set()
+    sent=[];closed=[]
+    class Display:
+        info={'unit':'ABCDEF123456','board':'es3c35p','layout':'ab4m-v1','firmware':'0.1.0','build':'test'}
+        def __init__(self,kind):self.kind=kind
+        async def send(self,record,sequence):
+            if self.kind=='USB' and not plugged.is_set():raise OSError('unplugged')
+            sent.append((self.kind,json.loads(record)))
+        def close(self):closed.append(self.kind)
+    async def wireless():return Display('GATT'),None
+    controller.find_usb=lambda:Display('USB') if plugged.is_set() else None
+    controller.bluetooth=wireless
+    def until(check):
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            if check():return
+            time.sleep(.02)
+        pytest.fail(str(controller.snapshot()))
+    controller.start()
+    try:
+        until(lambda:controller.snapshot()['transport']=='USB')
+        plugged.clear()
+        until(lambda:controller.snapshot()['transport']=='GATT')
+        # Simulate the event bus dropping an overflowing slow subscriber.
+        with habitat.lock:
+            habitat.listeners.clear()
+        habitat.apply(Signal('claude','fresh','open'))
+        until(lambda:any(kind=='GATT' and any(s['id']=='claude:fresh' for s in record.get('sessions',[])) for kind,record in sent))
+        plugged.set()
+        until(lambda:controller.snapshot()['transport']=='USB')
+    finally:
+        controller.close()
+    assert 'USB' in closed and 'GATT' in closed
+    assert not habitat.listeners
