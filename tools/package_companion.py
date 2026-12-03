@@ -57,6 +57,8 @@ def finish(firmware, folder):
         for path in sorted(firmware.iterdir()):
             if path.is_file():archive.write(path,path.name)
         archive.write(ROOT/'docs/gift-handover.md','MAKER-INSTRUCTIONS.md')
+        archive.write(ROOT/'docs/gift-handover.md','gift-handover.md')
+        archive.write(ROOT/'docs/companion-release.md','companion-release.md')
         baseline=ROOT/'firmware/gift-preview/web-prototype-3'
         baseline_meta=json.loads((baseline/'release.json').read_text())
         baseline_image=(baseline/'firmware.bin').read_bytes()

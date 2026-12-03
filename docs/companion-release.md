@@ -48,7 +48,9 @@ cache eviction or when GitHub is unavailable; keep the Terminal until Done.
    metadata, firmware/metadata, complete browser ZIP, maker recovery ZIP,
    installation command, checksums and native test evidence.
 3. Build, isolated desktop/mobile browser tests and Intel Mac lifecycle checks
-   must pass before publishing an immutable prerelease. ARM CI is separate;
+   must pass before publishing an immutable prerelease. Optional ARM CI can be
+   requested with the manual workflow's Apple-silicon input when runner capacity
+   is available; it does not hold up the preview by default. ARM CI is separate;
    inspect any actual ARM failure. CI does not establish hardware or managed-Mac
    permission acceptance. The preview is available at `/?preview=1`; the short
    physical test is `/test/checklist.html`.
@@ -56,7 +58,9 @@ cache eviction or when GitHub is unavailable; keep the Terminal until Done.
    real device results and limitations. Promote that exact prerelease on GitHub
    by clearing **Set as a pre-release**, retaining its tag/assets. Do **not** make
    it the repository-wide latest release: the signed desktop channel is separate.
-5. The Pages workflow on companion publication/promotion rebuilds accepted and
+5. Publication explicitly dispatches Pages because normal events from GitHub's
+   workflow token do not start a second workflow. Human promotion also triggers
+   Pages. The Pages workflow rebuilds accepted and
    candidate feeds from GitHub release state. A manual Pages run is also available.
    Verify the live command, metadata and firmware digests before handover.
 

@@ -4,11 +4,16 @@ on:
     branches: [codex/companion-release]
     tags: ['companion-v*']
   workflow_dispatch:
+    inputs:
+      apple_silicon:
+        type: boolean
+        description: Also request the scarce ARM runner (physical Mac acceptance is still required)
+        default: false
 permissions:
   contents: read
 concurrency:
   group: companion-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -103,6 +108,7 @@ jobs:
             site-mobile.png
             companion-connections.png
   apple-silicon:
+    if: github.event_name == 'workflow_dispatch' && inputs.apple_silicon
     needs: build
     runs-on: macos-15
     timeout-minutes: 20
@@ -137,6 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -155,3 +162,4 @@ jobs:
           sha256sum *.whl *.json *.txt *.zip firmware.bin > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" ./*.whl ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for physical Apple-silicon Mac acceptance. Includes the companion, matching browser updater and firmware, checksums and maker recovery files. Native Intel CI is separate from target hardware acceptance. Setup: https://pets.giosch.com/?preview=1'
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh workflow run gift-pages.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
