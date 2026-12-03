@@ -1,0 +1,155 @@
+name: Companion release
+on:
+  push:
+    branches: [codex/companion-release]
+    tags: ['companion-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: companion-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install pinned firmware dependencies
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.13 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install 'LovyanGFX@1.3.0' 'NimBLE-Arduino@2.5.2'
+          mkdir -p "$HOME/Arduino/libraries"
+          git clone https://github.com/JasonBolbach/ES3C35P.git "$HOME/Arduino/libraries/ES3C35P"
+          git -C "$HOME/Arduino/libraries/ES3C35P" checkout 64a7cfb496bfa9417c22d361e50c853d4dc21d2f
+          python -c 'from pathlib import Path; p=Path.home()/"Arduino/libraries/ES3C35P/library.properties"; p.write_text("name=ES3C35P\nversion=1.0.1\nauthor=Jason Bolbach\nmaintainer=Agent Pets\nsentence=Pinned board driver\nparagraph=ES3C35P driver\ncategory=Display\nurl=https://github.com/JasonBolbach/ES3C35P\narchitectures=esp32\nincludes=LGFX_ES3C35P.hpp\ndepends=LovyanGFX\n")'
+      - name: Test and build matching release assets
+        run: |
+          python -m pip install pytest build hatchling pyserial bleak hidapi
+          PYTHONPATH=host python -m pytest host/tests/test_gift_install.py host/tests/test_demand.py host/tests/test_lifetimes.py host/tests/test_mac_preflight.py host/tests/test_gift_companion.py host/tests/test_habitat.py host/tests/test_desktop.py host/tests/test_hid_lifecycle.py host/tests/test_hid_display.py host/tests/test_device_display.py host/tests/test_companion_release.py -q
+          node --test site/device/protocol.test.mjs site/release.test.mjs
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then test "$GITHUB_REF_NAME" = "companion-v$version"; fi
+          python tools/build_gift_firmware.py --version "$version" --build-id "$GITHUB_SHA" --out compiled-firmware
+          python tools/package_companion.py prepare --firmware compiled-firmware
+          python -m build --wheel --no-isolation --outdir companion-release
+          python tools/package_companion.py finish --firmware compiled-firmware --out companion-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion-release
+          path: companion-release/
+  mac-check:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-release
+          path: companion-release/
+      - name: Verify installed runtime and native cleanup
+        env:
+          AGENT_PETS_CI_NON_TARGET: '1'
+        run: |
+          wheel=$(python -c 'from pathlib import Path; print(next(Path("companion-release").glob("*.whl")).resolve().as_uri())')
+          uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
+          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: companion-mac-proof
+          path: |
+            demand-ci.json
+            hid-lifecycle-ci.json
+  browser-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the actual setup and update pages in isolated Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
+          node host/tests/companion_release_browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: companion-browser-proof
+          path: |
+            site-desktop.png
+            site-mobile.png
+            companion-connections.png
+  apple-silicon:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-release
+          path: companion-release/
+      - name: Verify target runtime without claiming physical device access
+        run: |
+          test "$(uname -m)" = arm64
+          wheel=$(python -c 'from pathlib import Path; print(next(Path("companion-release").glob("*.whl")).resolve().as_uri())')
+          uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
+          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: companion-arm-proof
+          path: |
+            demand-ci.json
+            hid-lifecycle-ci.json
+  publish-preview:
+    if: startsWith(github.ref, 'refs/tags/companion-v')
+    needs: [build, mac-check, browser-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-release
+          path: release/
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-mac-proof
+          path: release/
+      - name: Publish immutable preview for physical Mac acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+          sha256sum *.whl *.json *.txt *.zip firmware.bin > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./*.whl ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for physical Apple-silicon Mac acceptance. Includes the companion, matching browser updater and firmware, checksums and maker recovery files. Native Intel CI is separate from target hardware acceptance. Setup: https://pets.giosch.com/?preview=1'
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

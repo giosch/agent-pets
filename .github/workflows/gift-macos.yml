@@ -1,4 +1,4 @@
-name: macOS gift
+name: Legacy unsigned Mac DMG
 on:
   workflow_dispatch:
     inputs:
@@ -6,9 +6,6 @@ on:
         description: Test package version
         default: "0.1.0"
         required: true
-  push:
-    branches: ['codex/macos-gift-setup']
-    tags: ['gift-v*']
 permissions:
   contents: read
 concurrency:

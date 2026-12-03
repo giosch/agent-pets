@@ -103,6 +103,8 @@ def main():
     mode.add_argument("--gift",action="store_true",help=argparse.SUPPRESS)
     preflight.add_argument("--no-open",action="store_true")
     preflight.add_argument("--sha256", help="Pinned wheel SHA-256 from the candidate's install command")
+    update = commands.add_parser("update", help="Update the companion from the accepted release channel")
+    update.add_argument("--check",action="store_true",help="Check for a newer release without installing it")
     probe = commands.add_parser("mac-preflight", help="Inspect or remove the managed-Mac feasibility candidate")
     probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
     commands.add_parser("mac-preflight-worker")
@@ -159,7 +161,10 @@ def main():
             parser.error("Unknown companion command")
     args = parser.parse_args(argv)
     directory = args.state_dir.expanduser().resolve()
-    if args.command=="demand-worker":
+    if args.command=="update":
+        from agent_pets_habitat.companion_update import run as update_companion
+        update_companion(check_only=args.check)
+    elif args.command=="demand-worker":
         from agent_pets_habitat.demand_worker import worker
         worker(directory,args.attempt)
     elif args.command in companion_actions:

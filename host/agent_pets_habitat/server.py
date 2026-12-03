@@ -183,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             action, source = data["action"], data.get("source")
             if (host.directory/"demand.json").is_file():
-                if action in {"login","updates","uninstall","device-update"}:
+                if action in {"login","uninstall","device-update"}:
                     raise ValueError("Use the agent-pets maintenance commands; display updates use pets.giosch.com")
                 if action=="stop":
                     from .demand import stop_ingress
@@ -212,7 +212,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "uninstall" and isinstance(data.get("purge"), bool):
                     uninstall_from_settings(host.directory, data["purge"])
                 elif action == "updates":
-                    result = check_updates()
+                    if (host.directory/'demand.json').is_file():
+                        from .companion_release import check
+                        from .demand import config
+                        result=check(config(host.directory)['version'])
+                    else:result = check_updates()
                 elif action in {"device-update", "device-pair", "device-find"}:
                     host.companion.request({"device-update":"update", "device-pair":"pair", "device-find":"find"}[action])
                 elif action == "finish":

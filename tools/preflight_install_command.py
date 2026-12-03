@@ -12,10 +12,11 @@ if len(wheels) != 1:
     parser.error("Expected exactly one candidate wheel")
 wheel = wheels[0]
 version = wheel.name.removeprefix("agent_pets_habitat-").removesuffix("-py3-none-any.whl")
-if not re.fullmatch(r"\d+\.\d+\.\d+a\d+", version):
-    parser.error("Expected a preflight alpha version")
+if not re.fullmatch(r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?", version):
+    parser.error("Expected a versioned companion wheel")
 digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-url = f"https://github.com/giosch/agent-pets/releases/download/gift-test-python-v{version}/{wheel.name}#sha256={digest}"
+tag = 'gift-test-python-v' + version if re.search(r'(?:a|b|rc)\d+$',version) else 'companion-v' + version
+url = f"https://github.com/giosch/agent-pets/releases/download/{tag}/{wheel.name}#sha256={digest}"
 command = (f"uv tool install --force --python 3.14 --no-python-downloads 'agent-pets-habitat @ {url}' && "
            f'"$(uv tool dir)/agent-pets-habitat/bin/agent-pets" setup --sha256 {digest}')
 (args.folder / "INSTALL.txt").write_text(command + "\n", encoding="utf-8")

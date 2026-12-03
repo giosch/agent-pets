@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-pets-habitat"
-version = "0.2.0a6"
+version = "0.3.0"
 description = "A local browser pet habitat for Claude Code and Codex"
 readme = "README.md"
 requires-python = ">=3.10"

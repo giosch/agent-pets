@@ -81,8 +81,9 @@ def supported():
 def own_wheel(expected_hash=None,verified_root=None):
     dist = importlib.metadata.distribution("agent-pets-habitat")
     version = dist.version
-    if not re.fullmatch(r"\d+\.\d+\.\d+a\d+", version):
-        raise RuntimeError("Use the version-pinned Python preflight wheel")
+    from .companion_release import VERSION
+    if not re.fullmatch(VERSION, version):
+        raise RuntimeError("Use the version-pinned Agent Pets wheel")
     direct = json.loads(dist.read_text("direct_url.json") or "{}")
     url = direct.get("url", "")
     parsed = urlsplit(url)

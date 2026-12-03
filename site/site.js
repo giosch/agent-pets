@@ -1,17 +1,29 @@
-async function release() {
-  const status = document.getElementById('release');
+import {publishedRelease, setupCommand, control} from './release.mjs';
+async function copy(command, fieldId, detailsId, feedbackId) {
+  const field = document.getElementById(fieldId);
+  field.value = command;
   try {
-    const response = await fetch('release.json', {cache: 'no-store'});
-    if (!response.ok) throw new Error('No published gift release');
-    const data = await response.json();
-    const url = new URL(data.url);
-    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || !url.pathname.startsWith('/giosch/agent-pets/releases/download/gift-v')) throw new Error('Invalid release');
-    const button = document.getElementById('download');
-    button.href = url.href;
-    button.hidden = false;
-    status.textContent = 'Version ' + data.version + ' · includes display firmware';
+    await navigator.clipboard.writeText(command);
+    document.getElementById(feedbackId).textContent = 'Copied. Paste into Terminal and press Return.';
   } catch {
-    status.textContent = 'The Mac download is being prepared. Check back here when your gift is ready.';
+    document.getElementById(detailsId).open = true;
+    field.focus();field.select();
+    document.getElementById(feedbackId).textContent = 'Command selected. Copy it, then paste into Terminal.';
   }
 }
-release();
+try {
+  const release = await publishedRelease();
+  const command = setupCommand(release);
+  document.getElementById('release').textContent = `${release.preview ? 'Preview for testing · ' : ''}Companion ${release.version} · matching display firmware included`;
+  document.getElementById('command').value = command;
+  const button = document.getElementById('copy-install');
+  button.disabled = false;
+  button.textContent = release.preview ? 'Copy preview setup command' : 'Copy setup command';
+  button.onclick = () => copy(command,'command','command-details','copy-feedback');
+  for (const link of document.querySelectorAll('a[href="device/"]')) link.href = release.web_url;
+} catch (error) {
+  document.getElementById('release').textContent = error.message;
+}
+for (const button of document.querySelectorAll('[data-command]')) {
+  button.onclick = () => copy(control+' '+button.dataset.command,'controls-command','controls-command-details','controls-feedback');
+}

@@ -1,9 +1,11 @@
 name: Gift welcome page
 on:
   workflow_dispatch:
+  release:
+    types: [published, released]
   push:
     branches: [master, codex/macos-gift-setup]
-    paths: ['site/**', 'tools/build_gift_site.py', '.github/workflows/gift-pages.yml']
+    paths: ['site/**', 'tools/build_gift_site.py', 'host/agent_pets_habitat/companion_release.py', '.github/workflows/gift-pages.yml']
 permissions:
   contents: read
 concurrency:
@@ -11,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'companion-v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

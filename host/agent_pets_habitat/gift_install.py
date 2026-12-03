@@ -14,6 +14,7 @@ from contextlib import contextmanager
 
 from . import demand,mac_preflight as pre
 from .installation import atomic as replace
+from .companion_release import VERSION
 
 ROOT_MARKER='Agent Pets Python gift installation v1'
 
@@ -187,7 +188,7 @@ def _command(action):
     pre.restore_hook_paths(settings)
     if action=='rollback':
         version=settings.get('previous_version')
-        if not version or version==settings.get('version') or not re.fullmatch(r'\d+\.\d+\.\d+(?:a\d+)?',version):
+        if not version or version==settings.get('version') or not re.fullmatch(VERSION,version):
             raise RuntimeError('No previous on-demand release is available')
         root=install_root();python=root/'releases'/version/'venv/bin/python'
         if not (root/'releases'/version/'verified.json').is_file():raise RuntimeError('The previous runtime is incomplete')

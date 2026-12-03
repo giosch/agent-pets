@@ -1,33 +1,98 @@
-"""Build the static welcome page, linking only an actual published gift DMG."""
+"""Build Pages from checked companion releases; keep preview promotion explicit."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
-import re
 import shutil
+import sys
 import urllib.request
+import zipfile
 
-root=Path(__file__).resolve().parents[1]
-out=root/'site-output'
-out.mkdir(exist_ok=True)
-shutil.copytree(root/'site',out,dirs_exist_ok=True)
-headers={'Accept':'application/vnd.github+json','User-Agent':'Agent-Pets-Site'}
-if os.environ.get('GITHUB_TOKEN'):
-    headers['Authorization']='Bearer '+os.environ['GITHUB_TOKEN']
-request=urllib.request.Request('https://api.github.com/repos/giosch/agent-pets/releases?per_page=100',headers=headers)
-with urllib.request.urlopen(request,timeout=20) as response:
-    releases=json.load(response)
-candidates=[]
-for release in releases:
-    match=re.fullmatch(r'gift-v(\d+)\.(\d+)\.(\d+)',release['tag_name'])
-    if not match or release['draft'] or release['prerelease']: continue
-    version=release['tag_name'][6:]
-    name=f'Agent-Pets-{version}-darwin-arm64.dmg'
-    expected=f'https://github.com/giosch/agent-pets/releases/download/{release["tag_name"]}/{name}'
-    for asset in release['assets']:
-        if asset['name']==name and asset['browser_download_url']==expected:
-            candidates.append((tuple(map(int,match.groups())),{'version':version,'url':expected,'sha256':asset.get('digest')}))
-if candidates:
-    (out/'release.json').write_text(json.dumps(max(candidates,key=lambda x:x[0])[1],indent=2)+'\n')
-else:
-    (out/'release.json').unlink(missing_ok=True)
-print('Built welcome page; '+('published gift download available' if candidates else 'no accepted gift release yet'))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'host'))
+from agent_pets_habitat.companion_release import validate,version_key
+
+
+def get(url,limit,*,api=False):
+    headers = {'User-Agent':'Agent-Pets-Site'}
+    if api:
+        headers['Accept'] = 'application/vnd.github+json'
+        if os.environ.get('GITHUB_TOKEN'):headers['Authorization'] = 'Bearer '+os.environ['GITHUB_TOKEN']
+    with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=30) as reply:
+        data = reply.read(limit+1)
+    if len(data)>limit:raise ValueError('Release asset exceeds its size limit')
+    return data
+
+
+def release_metadata(release):
+    if release['draft'] or not release['tag_name'].startswith('companion-v'):return None
+    assets = {asset['name']:asset for asset in release['assets']}
+    if not {'companion.json','web-setup.zip'} <= assets.keys():return None
+    descriptor = assets['companion.json']
+    expected = f'https://github.com/giosch/agent-pets/releases/download/{release["tag_name"]}/companion.json'
+    if descriptor['browser_download_url'] != expected:raise ValueError('Unexpected metadata download')
+    value = validate(json.loads(get(expected,65536)))
+    if value['tag'] != release['tag_name']:raise ValueError('Metadata belongs to another release')
+    wheel = assets.get(value['wheel']['file'],{})
+    if (wheel.get('browser_download_url') != value['wheel']['url'] or wheel.get('size') != value['wheel']['size'] or
+            wheel.get('digest') != 'sha256:'+value['wheel']['sha256']):
+        raise ValueError('Published wheel does not match release metadata')
+    return {**value,'preview':bool(release['prerelease'])}
+
+
+def extract_web(release,value,out):
+    asset = next(a for a in release['assets'] if a['name']=='web-setup.zip')
+    expected = f'https://github.com/giosch/agent-pets/releases/download/{value["tag"]}/web-setup.zip'
+    if asset['browser_download_url'] != expected:raise ValueError('Unexpected browser bundle address')
+    data = get(expected,15*1024*1024)
+    if 'sha256:'+hashlib.sha256(data).hexdigest() != asset.get('digest'):
+        raise ValueError('Browser bundle digest differs')
+    target = out/'device/releases'/value['version']
+    allowed = {'index.html','app.css','app.mjs','protocol.mjs','sw.mjs','bundle.json','firmware/release.json','firmware/firmware.bin'}
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if set(archive.namelist()) != allowed or len(archive.infolist()) != len(allowed):
+            raise ValueError('Unexpected files in browser bundle')
+        files = {}
+        for name in allowed:
+            if archive.getinfo(name).file_size > 5*1024*1024:raise ValueError('Oversized browser file')
+            files[name] = archive.read(name)
+    bundle = json.loads(files['bundle.json'])
+    hashes = {name:hashlib.sha256(content).hexdigest() for name,content in files.items() if name!='bundle.json'}
+    if bundle != {'build':value['source'],'files':hashes}:raise ValueError('Incomplete browser cache bundle')
+    if json.loads(files['firmware/release.json']) != value['firmware']:
+        raise ValueError('Browser metadata differs from matching firmware')
+    image = files['firmware/firmware.bin']
+    if len(image)!=value['firmware']['size'] or hashlib.sha256(image).hexdigest()!=value['firmware']['sha256']:
+        raise ValueError('Browser firmware differs from the companion release')
+    for name,content in files.items():
+        path=target/name;path.parent.mkdir(parents=True,exist_ok=True)
+        if path.exists() and path.read_bytes()!=content:raise ValueError('Immutable browser release already differs')
+        path.write_bytes(content)
+
+
+def build(releases,out):
+    out.mkdir(parents=True,exist_ok=True)
+    shutil.copytree(ROOT/'site',out,dirs_exist_ok=True)
+    # /device/ resolves the accepted version; versioned releases carry the actual
+    # updater. Copy the unversioned source UI only into release bundles.
+    shutil.copyfile(ROOT/'site/device/welcome.html',out/'device/index.html')
+    selected = {}
+    for release in releases:
+        value=release_metadata(release)
+        if value is None:continue
+        key='candidate.json' if value['preview'] else 'release.json'
+        if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
+            selected[key]=(release,value)
+    for key in ('release.json','candidate.json'):
+        if key not in selected:
+            (out/key).unlink(missing_ok=True);continue
+        release,value=selected[key]
+        extract_web(release,value,out)
+        (out/key).write_text(json.dumps(value,indent=2)+'\n')
+    return {key:value['version'] for key,(_,value) in selected.items()}
+
+
+if __name__ == '__main__':
+    releases=json.loads(get('https://api.github.com/repos/giosch/agent-pets/releases?per_page=100',2*1024*1024,api=True))
+    print(json.dumps(build(releases,ROOT/'site-output')))

@@ -1,0 +1,72 @@
+"""Assemble immutable, matching Python/browser/firmware release assets."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'host'))
+from agent_pets_habitat.companion_release import validate, install_command
+from build_gift_firmware import manifest
+from package_web_setup import package
+
+
+def prepare(firmware):
+    metadata = json.loads((firmware/'release.json').read_text())
+    assert manifest((firmware/'firmware.bin').read_bytes(),metadata['version'],metadata['build']) == metadata
+    target = ROOT/'host/agent_pets_habitat/firmware'
+    target.mkdir(exist_ok=True)
+    for name in ('firmware.bin','release.json'):shutil.copyfile(firmware/name,target/name)
+    package(firmware,ROOT/'host/agent_pets_habitat/web_setup_assets')
+
+
+def finish(firmware, folder):
+    wheels = list(folder.glob('agent_pets_habitat-*-py3-none-any.whl'))
+    if len(wheels) != 1:raise ValueError('Expected exactly one wheel')
+    wheel = wheels[0]
+    version = wheel.name.removeprefix('agent_pets_habitat-').removesuffix('-py3-none-any.whl')
+    meta = json.loads((firmware/'release.json').read_text())
+    data = (firmware/'firmware.bin').read_bytes()
+    if manifest(data,version,meta['build']) != meta:raise ValueError('Firmware and wheel versions differ')
+    web = folder/'web-setup'
+    package(firmware,web)
+    # Check the wheel really carries the same updater and image, not just a
+    # matching filename or a stale package cache from a previous build.
+    with zipfile.ZipFile(wheel) as archive:
+        for path in web.rglob('*'):
+            if path.is_file():
+                assert archive.read('agent_pets_habitat/web_setup_assets/'+path.relative_to(web).as_posix()) == path.read_bytes()
+        for name in ('firmware.bin','release.json'):
+            assert archive.read('agent_pets_habitat/firmware/'+name) == (firmware/name).read_bytes()
+    value = validate({'schema':1,'version':version,'tag':'companion-v'+version,
+        'source':meta['build'],'platform':'macos-arm64','python':'3.14',
+        'wheel':{'file':wheel.name,'url':f'https://github.com/giosch/agent-pets/releases/download/companion-v{version}/{wheel.name}',
+                 'size':wheel.stat().st_size,'sha256':hashlib.sha256(wheel.read_bytes()).hexdigest()},
+        'firmware':meta,'web_url':f'https://pets.giosch.com/device/releases/{version}/'})
+    (folder/'companion.json').write_text(json.dumps(value,indent=2)+'\n')
+    (folder/'INSTALL.txt').write_text(install_command(value)+'\n')
+    with zipfile.ZipFile(folder/'web-setup.zip','w',zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(web.rglob('*')):
+            if path.is_file():archive.write(path,path.relative_to(web).as_posix())
+    shutil.copyfile(firmware/'firmware.bin',folder/'firmware.bin')
+    shutil.copyfile(firmware/'release.json',folder/'firmware-release.json')
+    with zipfile.ZipFile(folder/'maker-recovery.zip','w',zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(firmware.iterdir()):
+            if path.is_file():archive.write(path,path.name)
+        archive.write(ROOT/'docs/gift-handover.md','MAKER-INSTRUCTIONS.md')
+    files = sorted(path for path in folder.iterdir() if path.is_file() and path.name != 'SHA256SUMS')
+    (folder/'SHA256SUMS').write_text(''.join(hashlib.sha256(path.read_bytes()).hexdigest()+'  '+path.name+'\n' for path in files))
+    return value
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=('prepare','finish'))
+    parser.add_argument('--firmware',type=Path,required=True)
+    parser.add_argument('--out',type=Path,default=Path('companion-release'))
+    args = parser.parse_args()
+    if args.action == 'prepare':prepare(args.firmware)
+    else:print(json.dumps(finish(args.firmware,args.out),indent=2))
