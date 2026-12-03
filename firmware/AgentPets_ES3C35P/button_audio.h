@@ -5,7 +5,7 @@ bool buttonAudioBegin(bool muted, uint8_t volume);
 void buttonAudioMute(bool muted);
 void buttonAudioSetVolume(uint8_t volume);
 uint8_t buttonAudioVolume();
-void buttonAudioReport();
+void buttonAudioReport(bool sampleClock = false);
 void buttonAudioPlay();
 bool buttonAudioReady();
 bool buttonAudioMuted();

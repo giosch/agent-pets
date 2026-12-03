@@ -2,10 +2,47 @@
 import json
 import unittest
 
-from agent_pets_habitat.serial_display import DisplayState, display_snapshot
+from agent_pets_habitat.serial_display import DisplayState, DisplayUpdates, display_snapshot
+from agent_pets_habitat.hid_display import fragments
 
 
 class SerialDisplayTests(unittest.TestCase):
+    def test_reconnect_with_same_revision_resyncs_without_wake(self):
+        snap = {"version": 1, "type": "snapshot", "sequence": 42, "sessions": []}
+        first, reconnect = DisplayState(), DisplayState()
+        first.apply(snap)
+        reconnect.apply(snap)
+        self.assertEqual(first.activity_token, reconnect.activity_token)
+        updates = DisplayUpdates()
+        self.assertEqual(json.loads(updates.next_record(first, 0))["type"], "snapshot")
+        updates.accepted(first)
+        self.assertIsNone(updates.next_record(first, 1))
+        heartbeat = updates.next_record(first, 2)
+        self.assertEqual(json.loads(heartbeat)["hb"], first.activity_token)
+        self.assertEqual(len(list(fragments(heartbeat, 0xffffffff))), 1)
+        updates.accepted(first)
+        first.apply(snap)
+        self.assertEqual(json.loads(updates.next_record(first, 2.1))["type"], "snapshot")
+        self.assertEqual(first.activity_token, reconnect.activity_token)
+
+    def test_heartbeat_rejection_resyncs_and_detects_old_firmware(self):
+        state = DisplayState()
+        state.apply({"version": 1, "type": "snapshot", "sequence": 1, "sessions": []})
+        updates = DisplayUpdates()
+        updates.next_record(state, 0)
+        updates.accepted(state)
+        updates.next_record(state, 2)
+        updates.accepted(state)  # This board supports compact heartbeats.
+        self.assertIn("hb", json.loads(updates.next_record(state, 4)))
+        self.assertTrue(updates.resync_after_rejection())
+        self.assertIn("sessions", json.loads(updates.next_record(state, 4.1)))
+        updates.accepted(state)
+        self.assertIn("hb", json.loads(updates.next_record(state, 6.2)))
+        self.assertTrue(updates.resync_after_rejection())  # Old firmware rejects the probe.
+        for instant in (6.3, 8.4, 10.5):
+            self.assertIn("sessions", json.loads(updates.next_record(state, instant)))
+            updates.accepted(state)
+
     def test_hidden_alert_is_promoted_and_snapshot_is_complete(self):
         sessions = [{"id": str(i), "order": i, "activity": "editing", "attention": attention}
                     for i, attention in enumerate(("none", "ready", "none", "approval"))]

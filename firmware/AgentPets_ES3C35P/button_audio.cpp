@@ -1,9 +1,13 @@
+#include "pet_usb.h"
 #include <Arduino.h>
 #include <atomic>
 #include <math.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <driver/i2s_std.h>
+#include <soc/gpio_periph.h>
+#include <soc/gpio_reg.h>
+#include <soc/io_mux_reg.h>
 #include "button_audio.h"
 #include "device_voice.h"
 
@@ -23,7 +27,9 @@ static std::atomic<int> lastWriteResult{ESP_OK};
 static std::atomic<uint32_t> lastWriteBytes{0};
 static bool ready = false;
 static std::atomic<bool> sleepRequested{false}, parked{false};
-static bool codecRunning = false;
+static std::atomic<bool> sleepConfirmed{false};
+// Only the audio worker owns these after initialization.
+static bool channelEnabled = false, codecNeedsShutdown = false, playing = false;
 
 static bool codecWrite(uint8_t reg, uint8_t value)
 {
@@ -55,32 +61,50 @@ static bool codecStart()
   return valid;
 }
 
-static void parkAudio()
+static bool parkAudio()
 {
   digitalWrite(AMPLIFIER_PIN, HIGH);
-  if (codecRunning) {
-    codecWrite(0x31, 0x60);
+  playing = false;
+  if (codecNeedsShutdown) {
+    bool ok = codecWrite(0x31, 0x60);
     const uint8_t sequence[][2] = {{0x32,0x00},{0x17,0x00},{0x0E,0xFF},{0x12,0x02},
       {0x14,0x00},{0x0D,0xFA},{0x15,0x00},{0x02,0x10},{0x00,0x00},{0x00,0x1F},
       {0x01,0x30},{0x01,0x00},{0x45,0x00},{0x0D,0xFC},{0x02,0x00}};
-    for (const auto& setting : sequence) codecWrite(setting[0], setting[1]);
-    i2s_channel_disable(channel);
-    codecRunning = false;
+    for (const auto& setting : sequence) ok = codecWrite(setting[0], setting[1]) && ok;
+    codecNeedsShutdown = !ok;
   }
-  parked.store(true);
+  if (channelEnabled && i2s_channel_disable(channel) == ESP_OK) channelEnabled = false;
+  // Disabling stops BCLK/WS. Releasing the channel also disconnects MCLK on GPIO17.
+  if (channel && !channelEnabled && i2s_del_channel(channel) == ESP_OK) channel = nullptr;
+  bool quiet = !codecNeedsShutdown && !channel;
+  parked.store(quiet);
+  return quiet;
 }
 
 static bool resumeAudio()
 {
-  if (!codecRunning) {
-    if (i2s_channel_enable(channel) != ESP_OK) return false;
-    if (!codecStart()) { i2s_channel_disable(channel); return false; }
-    codecRunning = true;
-    delay(20); // Zero-filled I2S and analog bias settle before the amplifier.
-  }
-  codecWrite(0x31, muted.load() ? 0x60 : 0x00);
-  digitalWrite(AMPLIFIER_PIN, muted.load() ? HIGH : LOW);
+  if (playing) return true;
+  if ((channel || codecNeedsShutdown) && !parkAudio()) return false;
   parked.store(false);
+  i2s_chan_config_t channelConfig = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
+  channelConfig.auto_clear_after_cb = true;
+  i2s_std_config_t config = {};
+  config.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(SAMPLE_RATE);
+  config.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+  config.gpio_cfg.mclk = GPIO_NUM_17;
+  config.gpio_cfg.bclk = GPIO_NUM_18;
+  config.gpio_cfg.ws = GPIO_NUM_21;
+  config.gpio_cfg.dout = GPIO_NUM_15;
+  config.gpio_cfg.din = I2S_GPIO_UNUSED;
+  if (i2s_new_channel(&channelConfig, &channel, nullptr) == ESP_OK &&
+      i2s_channel_init_std_mode(channel, &config) == ESP_OK)
+    channelEnabled = i2s_channel_enable(channel) == ESP_OK;
+  codecNeedsShutdown = channelEnabled;
+  if (!channelEnabled || !codecStart()) { parkAudio(); return false; }
+  delay(20); // Let the analog bias settle before enabling the amplifier.
+  if (sleepRequested || muted || !volume || previewMuted) { parkAudio(); return false; }
+  digitalWrite(AMPLIFIER_PIN, LOW);
+  playing = true;
   return true;
 }
 
@@ -132,15 +156,19 @@ static void playClicks(void*)
   }
   for (int i = 0; i < TONE_FRAMES; ++i)
     tone[i] = int32_t(tone[i]) * INT16_MAX / peak;
-  uint32_t lastSound = millis();
+  TickType_t wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250);
   while (true) {
-    bool received = xQueueReceive(clicks, &click, pdMS_TO_TICKS(250)) == pdTRUE;
-    if (sleepRequested.load() || muted.load() || !volume.load() ||
-        (!received && millis() - lastSound >= 1500)) { parkAudio(); continue; }
+    bool received = xQueueReceive(clicks, &click, wait) == pdTRUE;
+    if (!received || sleepRequested.load() || muted.load() || !volume.load()) {
+      bool quiet = parkAudio();
+      sleepConfirmed.store(quiet && sleepRequested.load());
+      wait = quiet ? portMAX_DELAY : pdMS_TO_TICKS(250);
+      continue;
+    }
     if (!received || click == 0 || previewMuted.load()) continue;
-    if (!resumeAudio()) continue;
-    lastSound = millis();
-    if (click >= 2) { playVoice(click - 2); lastSound = millis(); continue; }
+    if (!resumeAudio()) { wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250); continue; }
+    wait = pdMS_TO_TICKS(1500);
+    if (click >= 2) { playVoice(click - 2); continue; }
     // A -70 to 0 dBFS curve keeps the lower settings quiet while allowing
     // full digital range at the top. Zero volume is handled as silence above.
     float decibels = -70.0f + 70.0f * volume.load() / 100.0f;
@@ -153,7 +181,6 @@ static void playClicks(void*)
     esp_err_t result = i2s_channel_write(channel, samples, sizeof(samples), &written, 100);
     lastWriteResult.store(result);
     lastWriteBytes.store(written);
-    lastSound = millis(); // Keep rapid taps warm, park after longer silence.
   }
 }
 
@@ -165,39 +192,16 @@ bool buttonAudioBegin(bool initiallyMuted, uint8_t initialVolume)
   digitalWrite(AMPLIFIER_PIN, HIGH);
   // Probe before allocating I2S resources. The display is already initialized.
   if (!codecWrite(0x00, 0x1F)) return false;
-  i2s_chan_config_t channelConfig = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
-  channelConfig.auto_clear_after_cb = true;
-  if (i2s_new_channel(&channelConfig, &channel, nullptr) != ESP_OK) return false;
-  i2s_std_config_t config = {};
-  config.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(SAMPLE_RATE);
-  config.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
-  config.gpio_cfg.mclk = GPIO_NUM_17;
-  config.gpio_cfg.bclk = GPIO_NUM_18;
-  config.gpio_cfg.ws = GPIO_NUM_21;
-  config.gpio_cfg.dout = GPIO_NUM_15;
-  config.gpio_cfg.din = I2S_GPIO_UNUSED;
-  bool enabled = false;
-  bool valid = i2s_channel_init_std_mode(channel, &config) == ESP_OK;
-  if (valid) {
-    enabled = i2s_channel_enable(channel) == ESP_OK;
-    valid = enabled;
-  }
-  if (valid) valid = codecStart();
-  if (valid) codecRunning = true;
-  if (valid) {
-    clicks = xQueueCreate(1, sizeof(uint8_t));
-    valid = clicks != nullptr;
-  }
-  if (valid) valid = xTaskCreate(playClicks, "button-audio", 8192, nullptr, 2, nullptr) == pdPASS;
-  if (!valid) {
-    if (clicks) { vQueueDelete(clicks); clicks = nullptr; }
-    if (enabled) i2s_channel_disable(channel);
-    i2s_del_channel(channel);
-    channel = nullptr;
+  codecNeedsShutdown = true;
+  parkAudio(); // The worker retries an interrupted codec shutdown.
+  clicks = xQueueCreate(1, sizeof(uint8_t));
+  if (!clicks) return false;
+  if (xTaskCreate(playClicks, "button-audio", 8192, nullptr, 2, nullptr) != pdPASS) {
+    vQueueDelete(clicks);
+    clicks = nullptr;
     return false;
   }
   ready = true;
-  digitalWrite(AMPLIFIER_PIN, initiallyMuted ? HIGH : LOW);
   return true;
 }
 
@@ -232,14 +236,34 @@ void buttonAudioSpeak(PetVoice phrase)
 
 bool buttonAudioReady() { return ready; }
 bool buttonAudioMuted() { return muted.load(); }
-void buttonAudioSetVolume(uint8_t value) { volume.store(min(uint8_t(100), value)); }
+void buttonAudioSetVolume(uint8_t value) {
+  if (volume.exchange(min(uint8_t(100), value)) && !value && clicks) {
+    uint8_t update = 0;
+    xQueueOverwrite(clicks, &update);
+  }
+}
 uint8_t buttonAudioVolume() { return volume.load(); }
 
-void buttonAudioReport()
+void buttonAudioReport(bool sampleClock)
 {
-  Serial.printf("{\"event\":\"audio\",\"ready\":%s,\"muted\":%s,\"volume\":%u,\"voice\":%s,\"write_result\":%d,\"write_bytes\":%u}\n",
+  // USB diagnostic only. Sample the pad without changing its output routing.
+  int edges = -1;
+  if (sampleClock) {
+    const uint32_t mux = GPIO_PIN_MUX_REG[17];
+    bool inputEnabled = REG_READ(mux) & FUN_IE;
+    PIN_INPUT_ENABLE(mux);
+    edges = 0;
+    uint32_t last = REG_READ(GPIO_IN_REG);
+    for (unsigned i = 0; i < 512; ++i) {
+      uint32_t value = REG_READ(GPIO_IN_REG);
+      if ((value ^ last) & BIT(17)) ++edges;
+      last = value;
+    }
+    if (!inputEnabled) PIN_INPUT_DISABLE(mux);
+  }
+  PetSerial.printf("{\"event\":\"audio\",\"ready\":%s,\"muted\":%s,\"volume\":%u,\"voice\":%s,\"write_result\":%d,\"write_bytes\":%u,\"mclk_edges\":%d}\n",
                 ready ? "true" : "false", muted.load() ? "true" : "false", volume.load(), voiceEnabled.load() ? "true" : "false",
-                lastWriteResult.load(), lastWriteBytes.load());
+                lastWriteResult.load(), lastWriteBytes.load(), edges);
 }
 
 void buttonAudioPreviewMute(bool enabled)
@@ -250,6 +274,7 @@ void buttonAudioPreviewMute(bool enabled)
 
 void buttonAudioSleep(bool enabled)
 {
+  sleepConfirmed.store(false);
   sleepRequested.store(enabled);
   if (enabled && clicks) {
     xQueueReset(clicks);
@@ -257,4 +282,7 @@ void buttonAudioSleep(bool enabled)
   }
 }
 
-bool buttonAudioSleeping() { return !ready || parked.load(); }
+bool buttonAudioSleeping() {
+  if (!ready) return !channel && !codecNeedsShutdown;
+  return parked.load() && (!sleepRequested.load() || sleepConfirmed.load());
+}

@@ -1,7 +1,9 @@
 #pragma once
 #include <cJSON.h>
 void habitatBegin();
-void habitatTick();
+uint32_t habitatTick();
+void habitatSignal();
+void habitatWait(uint32_t ms);
 bool habitatReceive(const cJSON* root, bool bluetooth = false);
 void habitatSettings(int page);
 void habitatCapture();
@@ -25,3 +27,6 @@ void habitatBatteryInstalled(bool installed);
 void habitatBatteryReport();
 
 void habitatPowerMenu(bool visible = true);
+
+bool habitatHealthy();
+void habitatGiftChanged();

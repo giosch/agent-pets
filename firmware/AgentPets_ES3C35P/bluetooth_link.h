@@ -13,3 +13,7 @@ const char* bluetoothTransport();
 uint32_t bluetoothGeneration();
 
 void bluetoothSleep();
+// A negative level withdraws the battery service from the PC.
+void bluetoothBattery(int percent);
+
+bool bluetoothHealthy();

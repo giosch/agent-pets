@@ -10,6 +10,10 @@ RX_UUID = "96a5d702-e7c7-4b8f-9df4-23dd0f624a01"
 TX_UUID = "96a5d703-e7c7-4b8f-9df4-23dd0f624a01"
 
 
+class RecordRejected(ValueError):
+    """The device explicitly rejected a complete record."""
+
+
 def select_paired_device(devices, address=None, preferred=None):
     """OS pairing is authoritative; a saved address is only a selection hint."""
     if address:
@@ -101,6 +105,6 @@ async def send_snapshot(client, record, sequence, acknowledgements):
             if received != sequence:
                 continue
             if result:
-                raise ValueError("Bluetooth display rejected the snapshot")
+                raise RecordRejected("Bluetooth display rejected the snapshot")
             return
     await asyncio.wait_for(wait_ack(), 5)

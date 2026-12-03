@@ -1,7 +1,19 @@
+#include "gift_link.h"
+#include "gift_build.h"
+#include "pet_usb.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
+#ifdef USING_NIMBLE_ARDUINO_HEADERS
+#include "nimble/nimble/host/services/gatt/include/services/gatt/ble_svc_gatt.h"
+#include "nimble/porting/nimble/include/nimble/nimble_port.h"
+#else
+#include "services/gatt/ble_svc_gatt.h"
+#include "nimble/nimble_port.h"
+#endif
 #include <atomic>
+#include <esp_timer.h>
+#include "action_window.h"
 #include "bluetooth_link.h"
 #include "habitat.h"
 
@@ -11,6 +23,11 @@ static constexpr char SERVICE[] = "96a5d701-e7c7-4b8f-9df4-23dd0f624a01";
 static constexpr char RX_UUID[] = "96a5d702-e7c7-4b8f-9df4-23dd0f624a01";
 static constexpr char TX_UUID[] = "96a5d703-e7c7-4b8f-9df4-23dd0f624a01";
 static NimBLEServer* server;
+static NimBLEHIDDevice* hid;
+static std::atomic<int> batteryPercent{-1};
+static std::atomic<bool> notifyBattery{false};
+static ble_npl_event batteryEvent;
+static bool batteryVisible = true; // NimBLEHIDDevice creates BAS by default.
 static NimBLECharacteristic* replies;
 static NimBLECharacteristic *hidReplies, *hidCapabilities;
 static std::atomic<bool> lastHid{false};
@@ -30,7 +47,8 @@ static uint8_t capabilities[63] = {'A','P','H','1', 1,63, 0,16, 255,0,0,0,0,0,0,
 static portMUX_TYPE capabilityLock = portMUX_INITIALIZER_UNLOCKED;
 static std::atomic<bool> secured{false};
 static std::atomic<uint32_t> generation{0};
-static std::atomic<uint32_t> pairUntil{0};
+static ActionWindow pairWindow;
+static portMUX_TYPE pairLock = portMUX_INITIALIZER_UNLOCKED;
 static char deviceName[24];
 struct Record { char text[4096]; uint16_t connection; uint32_t generation, tx; bool hid; };
 static QueueHandle_t incoming;
@@ -58,8 +76,10 @@ uint32_t bluetoothGeneration() { return generation.load(); }
 
 unsigned bluetoothPairSeconds()
 {
-  int32_t remaining = int32_t(pairUntil.load() - millis());
-  return remaining > 0 ? (remaining + 999) / 1000 : 0;
+  portENTER_CRITICAL(&pairLock);
+  unsigned remaining = pairWindow.secondsLeft(esp_timer_get_time());
+  portEXIT_CRITICAL(&pairLock);
+  return remaining;
 }
 bool bluetoothConnected() { return secured.load(); }
 bool bluetoothBonded() { return NimBLEDevice::getNumBonds() > 0; }
@@ -85,7 +105,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     discarding = false;
     hidActive = false;
     xQueueReset(incoming);
-    Serial.println("{\"event\":\"bluetooth_disconnected\"}");
+    PetSerial.println("{\"event\":\"bluetooth_disconnected\"}");
   }
   void onAuthenticationComplete(NimBLEConnInfo& peer) override {
     if (!peer.isEncrypted() || !peer.isBonded()) {
@@ -93,8 +113,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
       return;
     }
     secured = true;
-    pairUntil = 0;
-    Serial.println("{\"event\":\"bluetooth_secured\"}");
+    bluetoothCancelPair();
+    notifyBattery = true;
+    PetSerial.println("{\"event\":\"bluetooth_secured\"}");
   }
 } serverCallbacks;
 
@@ -118,7 +139,7 @@ class ReceiveCallbacks : public NimBLECharacteristicCallbacks {
           assembling.tx = 0;
           // Parsing, scene changes and acknowledgements happen on the UI task.
           // A full queue drops this record; the PC times out and reconnects.
-          xQueueSend(incoming, &assembling, 0);
+          if (xQueueSend(incoming, &assembling, 0) == pdTRUE) habitatSignal();
         }
         used = 0;
         discarding = false;
@@ -157,7 +178,7 @@ class HidReceiveCallbacks : public NimBLECharacteristicCallbacks {
       hidAssembling.generation = generation.load();
       hidAssembling.hid = true;
       hidAssembling.tx = tx;
-      xQueueSend(incoming, &hidAssembling, 0);
+      if (xQueueSend(incoming, &hidAssembling, 0) == pdTRUE) habitatSignal();
       hidActive = false;
     }
   }
@@ -173,12 +194,30 @@ class CapabilityCallbacks : public NimBLECharacteristicCallbacks {
   }
 } capabilityCallbacks;
 
+static bool publishBattery()
+{
+  int percent = batteryPercent.load();
+  bool visible = percent >= 0;
+  if (visible != batteryVisible) {
+    // Hide the entire attribute range. Existing HID and habitat handles stay stable.
+    uint16_t first = hid->getBatteryService()->getHandle();
+    if (ble_gatts_svc_set_visibility(first, visible) != 0) return false;
+    batteryVisible = visible;
+    // The habitat service is registered immediately after BAS. Invalidating only
+    // BAS lets a PC keep its open habitat characteristics when the setting changes.
+    uint16_t next = replies->getService()->getHandle();
+    ble_svc_gatt_changed(first, next > first ? next - 1 : UINT16_MAX);
+  }
+  if (visible) hid->setBatteryLevel(percent, secured.load());
+  return true;
+}
+
 void bluetoothBegin()
 {
   snprintf(deviceName, sizeof(deviceName), "Agent Pets %04X", unsigned(ESP.getEfuseMac() & 0xFFFF));
   incoming = xQueueCreate(2, sizeof(Record));
   if (!incoming || !NimBLEDevice::init(deviceName)) {
-    Serial.println("{\"event\":\"bluetooth_init_failed\"}");
+    PetSerial.println("{\"event\":\"bluetooth_init_failed\"}");
     return;
   }
   NimBLEDevice::setMTU(247);
@@ -188,14 +227,16 @@ void bluetoothBegin()
   server = NimBLEDevice::createServer();
   server->setCallbacks(&serverCallbacks, false); // Static callback object is not owned by NimBLE.
   server->advertiseOnDisconnect(false);
-  auto hid = new NimBLEHIDDevice(server);
+  hid = new NimBLEHIDDevice(server);
   hid->setManufacturer("Agent Pets");
   // Development identity on this Espressif board; product identifier is local.
   hid->setPnp(0x02, 0x303A, 0xA937, 0x0100);
   hid->setHidInfo(0, 0x02); // normally connectable, no remote wake
   hid->setReportMap(reportMap, sizeof(reportMap));
   auto serialNumber = hid->getDeviceInfoService()->createCharacteristic(uint16_t(0x2A25), NIMBLE_PROPERTY::READ);
-  serialNumber->setValue(deviceName);
+  serialNumber->setValue(giftUnit());
+  hid->getDeviceInfoService()->createCharacteristic(uint16_t(0x2A24), NIMBLE_PROPERTY::READ)->setValue(PET_BOARD);
+  hid->getDeviceInfoService()->createCharacteristic(uint16_t(0x2A26), NIMBLE_PROPERTY::READ)->setValue(PET_VERSION);
   hidReplies = hid->getInputReport(1);
   uint8_t initialAck[8] = {0xC1,255,0,0,0,0,1,0};
   hidReplies->setValue(initialAck, sizeof(initialAck));
@@ -204,18 +245,22 @@ void bluetoothBegin()
   hid->getOutputReport(1)->setCallbacks(&hidReceiveCallbacks);
   hidCapabilities = hid->getFeatureReport(2);
   hidCapabilities->setCallbacks(&capabilityCallbacks);
+  memcpy(capabilities+16,"APU1",4);
+  memcpy(capabilities+20,giftUnit(),12);
   hidCapabilities->setValue(capabilities, sizeof(capabilities));
   hid->getFeatureReport(3)->setCallbacks(&hidReceiveCallbacks);
   hid->getFeatureReport(3)->setValue(emptyReport, sizeof(emptyReport));
-  hid->setBatteryLevel(100); // USB-powered development board
   hid->getHidService()->start();
   hid->getDeviceInfoService()->start();
-  hid->getBatteryService()->start();
   auto service = server->createService(SERVICE);
   auto rx = service->createCharacteristic(RX_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC, 512);
   rx->setCallbacks(&receiveCallbacks);
   replies = service->createCharacteristic(TX_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::NOTIFY, 20);
   service->start();
+  // Serialize live attribute-table changes with remote reads on the NimBLE host task.
+  ble_npl_event_init(&batteryEvent, [](ble_npl_event*) {
+    if (!publishBattery()) notifyBattery = true;
+  }, nullptr);
   auto advertising = NimBLEDevice::getAdvertising();
   advertising->enableScanResponse(true);
   advertising->setName(deviceName);
@@ -224,12 +269,24 @@ void bluetoothBegin()
   advertising->addServiceUUID(SERVICE);
 }
 
-void bluetoothPair() { if (server) pairUntil = millis() + 120000; }
-void bluetoothCancelPair() { pairUntil = 0; }
+void bluetoothPair() {
+  if (!server) return;
+  portENTER_CRITICAL(&pairLock);
+  pairWindow.arm(esp_timer_get_time(), 120);
+  portEXIT_CRITICAL(&pairLock);
+}
+void bluetoothCancelPair() {
+  portENTER_CRITICAL(&pairLock);
+  pairWindow.cancel();
+  portEXIT_CRITICAL(&pairLock);
+}
+void bluetoothBattery(int percent) {
+  if (batteryPercent.exchange(percent) != percent) notifyBattery = true;
+}
 void bluetoothForget()
 {
   if (!server) return;
-  pairUntil = 0;
+  bluetoothCancelPair();
   secured = false;
   for (auto peer : server->getPeerDevices()) server->disconnect(peer);
   NimBLEDevice::deleteAllBonds();
@@ -240,6 +297,13 @@ void bluetoothForget()
 void bluetoothTick()
 {
   if (!server) return;
+  static bool started = false;
+  if (!started) {
+    // Apply the saved switch before the first advertisement or connection.
+    if (!server->start() || !publishBattery()) return;
+    started = true;
+  }
+  if (notifyBattery.exchange(false)) ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &batteryEvent);
   auto advertising = NimBLEDevice::getAdvertising();
   bool wanted = !server->getConnectedCount() && (bluetoothBonded() || bluetoothPairSeconds());
   if (wanted && !advertising->isAdvertising()) advertising->start();
@@ -266,6 +330,7 @@ void bluetoothTick()
       replies->setValue(ack, sizeof(ack));
       replies->notify(record.connection);
     }
+    if (uxQueueMessagesWaiting(incoming)) habitatSignal();
   }
 }
 
@@ -277,3 +342,5 @@ void bluetoothSleep()
   NimBLEDevice::deinit(false); // Stop radio; retain objects until deep sleep discards RAM. Bonds stay in NVS.
   server = nullptr;
 }
+
+bool bluetoothHealthy() { return incoming && server && server->start() && publishBattery(); }

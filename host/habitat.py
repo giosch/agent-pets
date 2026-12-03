@@ -64,6 +64,9 @@ def serve(args, directory):
             if args.demo:
                 threading.Thread(target=run_demo, args=(habitat, stop), daemon=True).start()
             else:
+                from agent_pets_habitat.companion import Companion
+                server.companion = Companion(habitat, directory)
+                server.companion.start()
                 server.drain()
                 write_json_atomic(info, {"port": server.server_port, "key": server.key, "management": server.management,
                                          "inbox": True, "pid": os.getpid()})
@@ -78,6 +81,7 @@ def serve(args, directory):
             finally:
                 stop.set()
                 if not args.demo:
+                    server.companion.close()
                     info.unlink(missing_ok=True)
 
 
@@ -130,10 +134,10 @@ def main():
         from agent_pets_habitat.serial_display import run
         run(args.port, directory, args.url)
     elif args.command == "desktop-install":
-        from agent_pets_habitat.installation import activate
+        from agent_pets_habitat.installation import activate, installer_payload
         if not getattr(sys, "frozen", False):
             parser.error("Run the downloaded desktop installer")
-        activate(Path(sys.executable).parent, directory, not args.no_open)
+        activate(installer_payload(sys.executable), directory, not args.no_open)
     elif args.command == "rollback-desktop":
         from agent_pets_habitat.installation import rollback
         rollback(directory)
@@ -156,6 +160,18 @@ def main():
             db.execute("SELECT 1")
         if ("character", "clawd") not in Themes(directory / "packs").packs or not (WEB / "connections.js").is_file():
             raise RuntimeError("Missing desktop resources")
+        from agent_pets_habitat.companion import FIRMWARE, firmware_payload
+        if FIRMWARE.is_dir():
+            firmware_payload()
+            import serial
+            import bleak
+            from agent_pets_habitat.hid_display import load_hid
+            load_hid()
+            if sys.platform == "darwin":
+                # Importing the native backend checks its bundled dependencies;
+                # it does not create a Bluetooth manager or request permission.
+                import bleak.backends.corebluetooth.client
+                import bleak.backends.corebluetooth.scanner
     elif args.command in {None, "launch"}:
         from agent_pets_habitat.desktop import launch
         launch(directory, getattr(args, "background", False))

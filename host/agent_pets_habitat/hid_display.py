@@ -1,10 +1,11 @@
 """Vendor-defined Agent Pets HID reports, shared across desktop OSes."""
 import struct
+import json
 import importlib
 import sys
 import time
 
-from .bluetooth_display import packet
+from .bluetooth_display import RecordRejected, packet
 
 VENDOR_ID = 0x303A
 PRODUCT_ID = 0xA937
@@ -56,6 +57,17 @@ def decode_ack(report):
     return data[1], struct.unpack_from("<I", data, 2)[0]
 
 
+def capability_unit(report):
+    decode_capabilities(report)
+    data = bytes(report)
+    if data[:1] == bytes([CAPABILITY_REPORT]):
+        data = data[1:]
+    if data[16:20] != b"APU1":
+        return None
+    unit = data[20:32].decode("ascii")
+    return unit.upper() if len(unit) == 12 and all(c in "0123456789abcdefABCDEF" for c in unit) else None
+
+
 def candidates(hid, serial=None):
     devices = []
     for device in hid.enumerate(VENDOR_ID, PRODUCT_ID):
@@ -78,22 +90,27 @@ class HidDisplay:
         self.connected = True
 
     @classmethod
-    def open(cls, serial=None):
+    def open(cls, serial=None, unit=None):
         hid = load_hid()
         matches = candidates(hid, serial)
         if not matches:
             return None
-        if len(matches) > 1:
-            raise ValueError("Multiple HID Agent Petss; select one with --serial")
-        info = matches[0]
-        device = hid.device()
-        try:
-            device.open_path(info["path"])
-            decode_capabilities(device.get_feature_report(CAPABILITY_REPORT, 64))
-            return cls(device, info)
-        except BaseException:
-            device.close()
-            raise
+        if unit is None and len(matches) > 1:
+            raise ValueError("Multiple HID Agent Pets; select one with --serial")
+        for info in matches:
+            device = hid.device()
+            try:
+                device.open_path(info["path"])
+                report = device.get_feature_report(CAPABILITY_REPORT, 64)
+                decode_capabilities(report)
+                if unit is not None and capability_unit(report) != unit.upper():
+                    device.close()
+                    continue
+                return cls(device, info)
+            except BaseException:
+                device.close()
+                raise
+        return None
 
     def send(self, record, sequence):
         try:
@@ -116,9 +133,14 @@ class HidDisplay:
                     next_status = time.monotonic() + .2
                 if reply[1] == sequence:
                     if reply[0]:
-                        raise ValueError("HID display rejected the snapshot")
+                        raise RecordRejected("HID display rejected the snapshot")
                     return
             raise TimeoutError("HID display did not acknowledge the snapshot")
+        except RecordRejected:
+            # A rejected heartbeat requests a full snapshot on the same link.
+            if "hb" not in json.loads(record):
+                self.connected = False
+            raise
         except (OSError, ValueError):
             self.connected = False
             raise

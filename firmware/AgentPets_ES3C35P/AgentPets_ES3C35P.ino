@@ -1,3 +1,5 @@
+#include "gift_link.h"
+#include "pet_usb.h"
 #include <Arduino.h>
 #include <cJSON.h>
 #include <driver/gpio.h>
@@ -16,40 +18,51 @@ void setup()
   gpio_deep_sleep_hold_dis(); gpio_hold_dis(GPIO_NUM_41); gpio_hold_dis(GPIO_NUM_1);
   rtc_gpio_deinit(GPIO_NUM_0);
   setCpuFrequencyMhz(160);
-  Serial.setRxBufferSize(8192);
-  Serial.begin(115200);
+  giftBegin();
   habitatBegin();
+#if ARDUINO_USB_MODE
+  PetSerial.onEvent(ARDUINO_HW_CDC_RX_EVENT, [](void*, esp_event_base_t, int32_t, void*) { habitatSignal(); });
+#else
+  PetSerial.onEvent(ARDUINO_USB_CDC_RX_EVENT, [](void*, esp_event_base_t, int32_t, void*) { habitatSignal(); });
+#endif
   bluetoothBegin();
-  Serial.printf("{\"event\":\"ready\",\"firmware\":\"agent-pets-native\",\"version\":1,\"wake_cause\":%d}\n",int(esp_sleep_get_wakeup_cause()));
+  habitatTick();
+  if (!(habitatHealthy() && bluetoothHealthy() && giftBootHealthy())) {
+    while (true) delay(1000); // Watchdog resets an unconfirmed trial image.
+  }
+  PetSerial.printf("{\"event\":\"ready\",\"firmware\":\"agent-pets-native\",\"version\":1,\"wake_cause\":%d}\n",int(esp_sleep_get_wakeup_cause()));
 }
 
 void loop()
 {
-  for (int budget = 0; budget < 4096 && Serial.available(); ++budget) {
-    char c = Serial.read();
+  for (int budget = 0; budget < 4096 && PetSerial.available(); ++budget) {
+    char c = PetSerial.read();
     if (c == '\n') {
       if (!discarding && recordSize > 0) {
         record[recordSize] = '\0';
         cJSON* root = cJSON_Parse(record);
-        if (strcmp(habitatString(root, "type"), "capture") == 0) habitatCapture();
+        if (giftCommand(root)) {}
+        else if (giftBusy()) {}
+        else if (strcmp(habitatString(root, "type"), "capture") == 0) habitatCapture();
         else if (strcmp(habitatString(root, "type"), "preview_mute") == 0) {
           const cJSON* enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");
           if (cJSON_IsBool(enabled)) buttonAudioPreviewMute(cJSON_IsTrue(enabled));
-          Serial.println("{\"event\":\"preview_mute\"}");
+          PetSerial.println("{\"event\":\"preview_mute\"}");
         }
         else if (strcmp(habitatString(root, "type"), "connection_info") == 0) {
-          Serial.println(habitatConnectionInfo() ? "{\"event\":\"connection_info\"}" : "{\"event\":\"settings_open\"}");
+          PetSerial.println(habitatConnectionInfo() ? "{\"event\":\"connection_info\"}" : "{\"event\":\"settings_open\"}");
         }
         else if (strcmp(habitatString(root, "type"), "pet_info") == 0) {
           const cJSON* index = cJSON_GetObjectItemCaseSensitive(root, "index");
-          Serial.println(cJSON_IsNumber(index) && habitatInspect(index->valueint) ? "{\"event\":\"pet_info\"}" : "{\"event\":\"pet_not_found\"}");
+          PetSerial.println(cJSON_IsNumber(index) && habitatInspect(index->valueint) ? "{\"event\":\"pet_info\"}" : "{\"event\":\"pet_not_found\"}");
         }
         else if (strcmp(habitatString(root, "type"), "audio_test") == 0) habitatAudioTest();
-        else if (strcmp(habitatString(root, "type"), "ble_pair") == 0) { bluetoothPair(); habitatSettings(2); }
+        else if (strcmp(habitatString(root, "type"), "audio_status") == 0) buttonAudioReport(true);
+        else if (strcmp(habitatString(root, "type"), "ble_pair") == 0) { bluetoothPair(); habitatSettings(2); PetSerial.println("{\"event\":\"ble_pair\",\"ok\":true}"); }
         else if (strcmp(habitatString(root, "type"), "power_menu") == 0) {
           const cJSON* show=cJSON_GetObjectItemCaseSensitive(root,"show");
           habitatPowerMenu(!cJSON_IsFalse(show));
-          Serial.println("{\"event\":\"power_menu\"}");
+          PetSerial.println("{\"event\":\"power_menu\"}");
         }
         else if (strcmp(habitatString(root, "type"), "battery_status") == 0) habitatBatteryReport();
         else if (strcmp(habitatString(root, "type"), "power_status") == 0) habitatPowerReport();
@@ -70,14 +83,14 @@ void loop()
               brightness->valueint >= 1 && brightness->valueint <= 100)
             habitatSetBrightness(brightness->valueint);
           habitatSettings(cJSON_IsNumber(page) ? page->valueint : 1);
-          Serial.printf("{\"event\":\"display_settings\",\"brightness\":%u}\n", habitatBrightness());
+          PetSerial.printf("{\"event\":\"display_settings\",\"brightness\":%u}\n", habitatBrightness());
           const cJSON* deep=cJSON_GetObjectItemCaseSensitive(root,"deep_sleep");
           if (cJSON_IsTrue(deep) && cJSON_IsNumber(page) && page->valueint==3) {
             const cJSON* timer=cJSON_GetObjectItemCaseSensitive(root,"test_wake_seconds");
             habitatDeepSleep(cJSON_IsNumber(timer)?constrain(timer->valueint,0,60):0);
           }
         }
-        else Serial.println(habitatReceive(root) ? "{\"event\":\"snapshot_applied\"}" : "{\"event\":\"invalid_snapshot\"}");
+        else PetSerial.println(habitatReceive(root) ? "{\"event\":\"snapshot_applied\"}" : "{\"event\":\"invalid_snapshot\"}");
         cJSON_Delete(root);
       }
       recordSize = 0;
@@ -86,11 +99,12 @@ void loop()
       if (recordSize < sizeof(record) - 1) record[recordSize++] = c;
       else {
         discarding = true;
-        Serial.println("{\"event\":\"record_too_large\"}");
+        PetSerial.println("{\"event\":\"record_too_large\"}");
       }
     }
   }
-  bluetoothTick();
-  habitatTick();
-  delay(habitatScreenOff() ? 20 : 5);
+  giftTick();
+  if (!giftBusy()) bluetoothTick();
+  uint32_t wait = habitatTick();
+  if (!PetSerial.available()) habitatWait(wait);
 }

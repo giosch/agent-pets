@@ -30,6 +30,19 @@ def launcher(root):
     return root / ("agent-pets.exe" if os.name == "nt" else "agent-pets")
 
 
+def installer_payload(executable):
+    """Find the enclosing verified release, including a staged macOS .app."""
+    executable = Path(executable).resolve()
+    for parent in executable.parents:
+        if (parent / "release.json").is_file() and (parent / "desktop-assets").is_dir():
+            check_payload(parent)
+            return parent
+    # Windows/Linux keep the raw executable directly in the payload.
+    parent = executable.parent
+    check_payload(parent)
+    return parent
+
+
 def atomic(path, content, mode=None):
     fd, tmp = tempfile.mkstemp(dir=path.parent)
     try:
@@ -126,7 +139,7 @@ def stop_for_upgrade(directory):
     if control(directory,"ping"):
         if not control(directory,"stop"):
             raise RuntimeError("The running habitat could not be stopped")
-        for _ in range(100):
+        for _ in range(400):
             if not info_path.exists():
                 return True
             time.sleep(.05)
@@ -203,9 +216,13 @@ def check_updates():
     request = urllib.request.Request(api,headers={"Accept":"application/vnd.github+json","User-Agent":"Agent-Pets-Habitat"})
     with urllib.request.urlopen(request, timeout=8) as response:
         releases = json.load(response)
+    try:
+        channel = json.loads(Path(__file__).with_name("release_channel.json").read_text())["channel"]
+    except (OSError, ValueError, KeyError):
+        channel = "desktop"
     candidates = []
     for release in releases:
-        match = re.fullmatch(r"desktop-v(\d+\.\d+\.\d+)", release["tag_name"])
+        match = re.fullmatch(channel + r"-v(\d+\.\d+\.\d+)", release["tag_name"])
         if not match or release["draft"] or release["prerelease"]:
             continue
         version = match[1]
@@ -219,7 +236,7 @@ def check_updates():
     installed = installed_version()
     newer = not installed or tuple(map(int,version.split("."))) > tuple(map(int,installed.split(".")))
     return {"version":version, "available":newer,
-            "url": f"https://github.com/giosch/agent-pets/releases/download/desktop-v{version}/{artifact}"}
+            "url": f"https://github.com/giosch/agent-pets/releases/download/{channel}-v{version}/{artifact}"}
 
 
 def activate(payload, directory, open_window=True):
@@ -271,6 +288,8 @@ def activate(payload, directory, open_window=True):
                         time.sleep(.1)
             atomic(pointer, release_id.encode())
             desktop_entry(root)
+            if login(directory):
+                login(directory, True)
             for source in sources:
                 configure(source,directory)
             if open_window or running:
@@ -280,8 +299,14 @@ def activate(payload, directory, open_window=True):
         except Exception:
             if previous:
                 atomic(pointer, previous)
+                desktop_entry(root)
+                if login(directory):
+                    login(directory, True)
                 if running:
                     launch(directory, background=True)
+            else:
+                pointer.unlink(missing_ok=True)
+                desktop_entry(root, remove=True)
             raise
     return manifest["version"]
 
@@ -311,6 +336,8 @@ def rollback(directory):
         try:
             atomic(pointer, target)
             desktop_entry(root)
+            if login(directory):
+                login(directory, True)
             if running:
                 launch(directory, background=True)
             atomic(previous, active)
@@ -319,6 +346,8 @@ def rollback(directory):
                 stop_for_upgrade(directory)
             atomic(pointer, active)
             desktop_entry(root)
+            if login(directory):
+                login(directory, True)
             if running:
                 launch(directory, background=True)
             raise

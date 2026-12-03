@@ -9,6 +9,7 @@ const names = {claude:"Claude Code", codex:"Codex"};
 const rows = {};
 let trust = "unknown";
 let stopped = false;
+let setupComplete = false;
 let lastTrustCheck = 0;
 let checkingTrust = false;
 async function action(action, fields = {}) {
@@ -59,7 +60,16 @@ async function refresh() {
   const res = await fetch("/v1/connections", {cache:"no-store"});
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
-  el("status").textContent = "Host running" + (data.version ? " · v" + data.version : "") + " · " + data.displays + (data.displays === 1 ? " habitat display" : " habitat displays");
+  el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
+  setupComplete = !!data.setup_complete;
+  el("finish").textContent = setupComplete ? "Open habitat" : "Finish setup";
+  const device = data.device || {};
+  el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
+  el("device-find").hidden = device.state === "connected";
+  el("device-find").disabled = !key;
+  el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
+  el("device-update").hidden = !device.can_update;
+  el("device-update").disabled = !key;
   el("login").checked = data.login;
   el("uninstaller").hidden = !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
@@ -111,8 +121,21 @@ el("login").onchange = async () => {
   catch(e) { el("feedback").textContent = e.message; await refresh(); }
 };
 el("finish").onclick = async () => {
-  try { if (key) await action("finish"); location.assign("/"); }
+  try {
+    if (key && !setupComplete) {
+      el("finish").disabled = true;
+      await action("finish");
+      el("feedback").textContent = "Saving setup on your pet…";
+      for (let attempt = 0; attempt < 30 && !setupComplete; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await refresh();
+      }
+      if (!setupComplete) throw Error("Setup was not saved. Check the display connection and retry.");
+    }
+    location.assign("/");
+  }
   catch (error) { el("feedback").textContent = error.message; }
+  finally { el("finish").disabled = !key; }
 };
 el("stop").onclick = async () => {
   try { await action("stop"); stopped = true; el("status").textContent = "Host stopped. Open Agent Pets to start it again."; }
@@ -126,3 +149,10 @@ async function poll() {
   if (!stopped) setTimeout(poll, 3000);
 }
 poll();
+
+for (const name of ["device-pair", "device-update", "device-find"]) {
+  el(name).onclick = async () => {
+    try { await action(name); await refresh(); }
+    catch(e) { el("feedback").textContent = e.message; }
+  };
+}

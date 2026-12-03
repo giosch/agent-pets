@@ -88,15 +88,14 @@ class BackendStatusTests(unittest.IsolatedAsyncioTestCase):
         display = SimpleNamespace(kind="GATT",connected=True,device=SimpleNamespace(address="test",name="test"),name="test")
         async def send(record, sequence):
             records.append(json.loads(record))
-            if len(records)==2:
+            if len(records)==1:
                 queue.put_nowait({"type":"offline"})
-            if len(records)==3:
+            if len(records)==2:
                 raise asyncio.CancelledError
         display.send = send
         with TemporaryDirectory() as temp, patch.object(device_display.threading,"Thread",Reader):
             with self.assertRaises(asyncio.CancelledError):
                 await device_display.stream(display,Path(temp),None,lambda:1,"gatt",None)
-        self.assertTrue(records[0]["backend"])
-        self.assertEqual(records[1]["type"],"snapshot")
-        self.assertEqual(records[2],{"version":1,"type":"bridge_status","backend":False})
+        self.assertEqual(records[0]["type"],"snapshot")
+        self.assertEqual(records[1],{"version":1,"type":"bridge_status","backend":False})
         self.assertTrue(display.connected)

@@ -59,9 +59,9 @@ class HidDescriptorTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 report_layout(bytes([0x05,page,0x09,1,0xA1,1,0xC0]))
 
-    def test_usb_build_uses_serial_jtag_not_hid(self):
+    def test_usb_build_uses_cdc_webusb_not_hid(self):
         settings = (FIRMWARE / "sketch.yaml").read_text(encoding="utf-8")
-        self.assertIn("USBMode=hwcdc",settings)
-        self.assertIn("CDCOnBoot=cdc",settings)
+        self.assertIn("USBMode=default",settings)
+        self.assertIn("CDCOnBoot=default",settings)
         for source in [*FIRMWARE.glob("*.cpp"), *FIRMWARE.glob("*.ino")]:
             self.assertNotRegex(source.read_text(encoding="utf-8"),r"#include\s*[<\"](?:USBHID|BLEKeyboard)")

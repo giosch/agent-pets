@@ -1,10 +1,17 @@
 """Forward the three highest-priority habitat sessions to the USB pet display."""
+import hashlib
 import json
-import secrets
 from queue import Empty, Full, Queue
 import threading
 import time
 from urllib.request import urlopen
+
+from .bluetooth_display import RecordRejected, connection_status
+
+
+def local_seconds(now):
+    local = time.localtime(now)
+    return local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec
 
 
 def display_snapshot(snapshot):
@@ -44,7 +51,8 @@ class DisplayState:
         self.sessions = {}
         self.online = False
         self.sequence = -1
-        self.activity_epoch = secrets.token_hex(4)
+        self.snapshots = 0
+        self._activity_token = None
 
     def apply(self, event):
         kind = event.get("type")
@@ -55,11 +63,14 @@ class DisplayState:
         if event.get("version") != 1:
             raise ValueError("Unsupported habitat event version")
         if kind == "snapshot":
+            self.snapshots += 1
             self.sessions = {s["id"]: dict(s) for s in event["sessions"]}
             self.sequence = event["sequence"]
             self.online = True
+            self._activity_token = None
         elif event["sequence"] > self.sequence:
             self.sequence = event["sequence"]
+            self._activity_token = None
             if kind == "update":
                 session = dict(event["session"])
                 previous = self.sessions.get(session["id"], {})
@@ -72,6 +83,21 @@ class DisplayState:
             elif kind == "remove":
                 self.sessions.pop(event["id"], None)
 
+    @property
+    def activity_token(self):
+        if self._activity_token is None:
+            # A fresh transport can reconstruct the same backend revision. Include
+            # hidden pets and exclude one-shot reactions stripped after their ACK.
+            sessions = [{k: v for k, v in self.sessions[sid].items()
+                         if k not in ("moment", "moment_token", "elapsed")} for sid in sorted(self.sessions)]
+            revision = json.dumps([self.sequence, sessions], sort_keys=True, separators=(",", ":"))
+            self._activity_token = hashlib.blake2s(revision.encode(), digest_size=8).hexdigest()
+        return self._activity_token
+
+    def display_key(self):
+        # Names can change locally without a backend event.
+        return self.snapshots, self.activity_token, [self.metadata.resolve(s) for s in self.sessions.values()]
+
     def record(self):
         now = time.time()
         sessions = []
@@ -82,9 +108,8 @@ class DisplayState:
                 record["elapsed"] = min(2147483647, int(now - since))
             sessions.append(record)
         message = json.loads(display_snapshot({"version": 1, "type": "snapshot", "sessions": sessions}))
-        local = time.localtime(now)
-        message["local_time"] = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec
-        message["activity_token"] = f"{self.activity_epoch}:{self.sequence}"
+        message["local_time"] = local_seconds(now)
+        message["activity_token"] = self.activity_token
         result = json.dumps(message, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
         if len(result) > 4096:
             raise ValueError("Display snapshot exceeds the device record limit")
@@ -94,6 +119,45 @@ class DisplayState:
         for session in self.sessions.values():
             session.pop("moment", None)
             session.pop("moment_token", None)
+
+
+class DisplayUpdates:
+    """Per physical connection. Only an acknowledged heartbeat enables sparse updates."""
+
+    def __init__(self):
+        self.last_key = None
+        self.last_send = None
+        self.online = None
+        self.compact = None
+        self.sending_heartbeat = False
+
+    def next_record(self, state, now):
+        due = self.last_send is None or now - self.last_send >= 2
+        key = state.display_key() if state.online else None
+        changed = key != self.last_key or self.online != state.online
+        if not changed and not due:
+            return None
+        self.last_key, self.last_send, self.online = key, now, state.online
+        self.sending_heartbeat = state.online and not changed and self.compact is not False
+        if self.sending_heartbeat:
+            message = {"hb": state.activity_token, "t": local_seconds(time.time())}
+            return json.dumps(message, separators=(",", ":")).encode("ascii") + b"\n"
+        return state.record() if state.online else connection_status(False)
+
+    def accepted(self, state):
+        if self.sending_heartbeat:
+            self.compact = True
+        elif state.online:
+            state.acknowledge()
+
+    def resync_after_rejection(self):
+        if not self.sending_heartbeat:
+            return False
+        # First probe rejected: older firmware. An established peer can also
+        # lose its scene. Resend it immediately and probe again in that case.
+        self.compact = None if self.compact else False
+        self.last_key = None
+        return True
 
 
 def read_events(directory, url, messages, stop):
@@ -121,6 +185,23 @@ def read_events(directory, url, messages, stop):
         stop.wait(2)
 
 
+def is_software_cdc(info):
+    unit = info.serial_number or ""
+    # Windows' CDC driver omits the USB product string. Gift TinyUSB uses the
+    # canonical unit ID; hardware Serial/JTAG reports the colon-separated MAC.
+    return (info.product or "").startswith("Agent Pets") or (
+        info.vid == 0x303a and info.pid == 0x1001 and len(unit) == 12 and
+        all(c in "0123456789abcdefABCDEF" for c in unit))
+
+
+def software_cdc(port):
+    try:
+        from serial.tools.list_ports import comports
+        return any(p.device == port and is_software_cdc(p) for p in comports())
+    except (ImportError, AttributeError):
+        return False
+
+
 def run(port, directory, url=None):
     try:
         import serial
@@ -137,12 +218,12 @@ def run(port, directory, url=None):
         while True:
             try:
                 with serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=2) as device:
-                    device.dtr = False
-                    device.rts = False
+                    device.dtr = software_cdc(port)
+                    device.rts = device.dtr
                     device.port = port
                     device.open()
                     announced = False
-                    last_record = None
+                    updates = DisplayUpdates()
                     while True:
                         while True:
                             try:
@@ -152,12 +233,8 @@ def run(port, directory, url=None):
                                     break
                             except Empty:
                                 break
-                        if not state.online:
-                            last_record = None
-                            time.sleep(0.1)
-                            continue
-                        record = state.record()
-                        if record == last_record:
+                        record = updates.next_record(state, time.monotonic())
+                        if record is None:
                             time.sleep(.1)
                             continue
                         device.reset_input_buffer()
@@ -167,13 +244,16 @@ def run(port, directory, url=None):
                         while time.monotonic() < deadline:
                             reply = device.readline()
                             if b'"snapshot_applied"' in reply:
-                                if not announced:
+                                if state.online and not announced:
                                     print(f"USB display connected, {len(state.sessions)} habitat sessions", flush=True)
                                     announced = True
-                                last_record = record
-                                state.acknowledge()
+                                updates.accepted(state)
                                 break
-                            if b'"invalid_snapshot"' in reply or b'"record_too_large"' in reply:
+                            if b'"invalid_snapshot"' in reply:
+                                if updates.resync_after_rejection():
+                                    break
+                                raise RecordRejected("USB display rejected the snapshot")
+                            if b'"record_too_large"' in reply:
                                 raise ValueError(f"Device rejected snapshot: {reply.decode('ascii').strip()}")
                         else:
                             raise OSError("USB display did not acknowledge the snapshot")

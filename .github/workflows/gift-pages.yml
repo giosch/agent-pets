@@ -1,0 +1,32 @@
+name: Gift welcome page
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, codex/macos-gift-setup]
+    paths: ['site/**', 'tools/build_gift_site.py', '.github/workflows/gift-pages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gift-pages
+  cancel-in-progress: false
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build current welcome page
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/build_gift_site.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-output
+      - uses: actions/deploy-pages@v4
+        id: deploy
