@@ -33,6 +33,17 @@ This is a test candidate, not promotion of the final gift lifecycle.
 
 ## Required physical proof (pending)
 
+Windows maker evidence, 2026-12-03: 0.2.0 `web-prototype-1` booted in app1;
+Done persisted completion, restored canonical live USB and accepted a scene;
+live firmware flashing was refused; rearm restored Web setup. Windows pyserial
+lost the hyphenated serial, so 0.2.1 `web-prototype-2` used an alphanumeric suffix.
+It booted in app0 with serial `ECD61B3B2B88WEB`, verified settings/readback and
+invalid-value rejection, rejected scene writes, and was excluded before open
+both unbound and pinned with Find. Brightness 100, volume 95, battery enabled,
+Monke/Pine Grove preferences survived. The final preview also moves the header
+button beside the battery indicator. Mac ownership and browser transfer proof
+remain required; Python maker transfers do not satisfy browser update acceptance.
+
 1. Maker provisions the management-capable image without erasing preferences/bonds.
    Capture both OSes' product/serial/VID/PID and canonical device_info across modes.
 2. Install the latest candidate using the test page's copy button. Use its bounded arm/open

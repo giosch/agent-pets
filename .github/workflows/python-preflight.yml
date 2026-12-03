@@ -31,9 +31,9 @@ jobs:
           python -m pip install pytest build hatchling pyserial bleak hidapi
           PYTHONPATH=host python -m pytest host/tests/test_mac_preflight.py host/tests/test_gift_companion.py host/tests/test_habitat.py host/tests/test_desktop.py -q
           node --test site/device/protocol.test.mjs
-          python tools/package_web_setup.py --firmware firmware/gift-preview/web-prototype-2 --out host/agent_pets_habitat/web_setup_assets
+          python tools/package_web_setup.py --firmware firmware/gift-preview/web-prototype-3 --out host/agent_pets_habitat/web_setup_assets
           python -m build --wheel --no-isolation --outdir candidate
-          python tools/package_web_setup.py --firmware firmware/gift-preview/web-prototype-2 --out candidate/web-setup
+          python tools/package_web_setup.py --firmware firmware/gift-preview/web-prototype-3 --out candidate/web-setup
           python tools/preflight_install_command.py candidate
       - uses: actions/upload-artifact@v4
         with:

@@ -870,7 +870,7 @@ static void drawSettings()
   canvas.setFont(&fonts::Font4);
   canvas.setTextColor(UI_INK);
   canvas.drawString("Settings", 22, 19);
-  settingsButton(264, 12, 144, giftWebSetup()?"Done":"Web setup", false);
+  settingsButton(150, 12, 130, giftWebSetup()?"Done":"Web setup", false);
   canvas.fillRoundRect(424, 12, 42, 38, 10, UI_SURFACE);
   canvas.drawLine(439, 25, 451, 37, UI_INK);
   canvas.drawLine(451, 25, 439, 37, UI_INK);
@@ -1279,7 +1279,7 @@ uint32_t habitatTick()
       if (x >= 424 && y <= 54) {
         settingsPage = 0;
         buttonAudioPlay();
-      } else if (x >= 264 && x <= 408 && y >= 12 && y <= 50) {
+      } else if (x >= 150 && x <= 280 && y >= 12 && y <= 50) {
         if (giftWebSetup()) giftFinish(); else giftRearm();
       } else if (x >= 14 && x <= 126 && y >= 82 && y <= 122) {
         settingsPage = 1;
