@@ -6,7 +6,7 @@ launcher=$2
 generation=$3
 case "$generation" in ''|*[!0-9a-f]*) exit 70;; esac
 [ "${#generation}" -eq 32 ] || exit 70
-token="$profile/wake/$generation"
+token="$profile/wake/$generation/run"
 [ -f "$token" ] || exit 0
 mkdir -p "$profile/starts" "$profile/tripped" "$profile/backlog"
 counter="$profile/starts/$generation"

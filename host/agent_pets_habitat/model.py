@@ -331,15 +331,15 @@ class Habitat:
                 return
             sid = f"{signal.source}:{signal.session}"
             old = self.sessions.get(sid)
+            stale=(self.lifetime and ingress and ingress.get('epoch')!=self.lifetime.epoch and
+                   self.liveness.get('sessions',{}).get(sid,{}).get('seen'))
             transient_forks = self.transient_forks.copy()
-            if signal.transient_fork:
+            if not stale and signal.transient_fork:
                 if sid not in transient_forks:
                     transient_forks = (transient_forks + [sid])[-512:]
-            elif signal.kind in {"open", "fork"} and sid in transient_forks:
+            elif not stale and signal.kind in {"open", "fork"} and sid in transient_forks:
                 # A later real resume/fork may make the same ID a visible chat.
                 transient_forks.remove(sid)
-            stale=(self.lifetime and ingress and ingress.get('epoch')!=self.lifetime.epoch and
-                   self.lifetime.visible(self.liveness,sid))
             if stale:
                 change=None
             elif sid in transient_forks:

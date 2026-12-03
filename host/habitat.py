@@ -107,7 +107,7 @@ def main():
     probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
     commands.add_parser("mac-preflight-worker", help=argparse.SUPPRESS)
     gift=commands.add_parser("gift",help="Manage the on-demand gift companion")
-    gift.add_argument("action",choices=("status","pause","resume","retry","settings","uninstall"))
+    gift.add_argument("action",choices=("status","pause","resume","retry","settings","rollback","uninstall"))
     demand_worker=commands.add_parser("demand-worker",help=argparse.SUPPRESS)
     demand_worker.add_argument("--attempt",required=True,type=Path)
     commands.add_parser("rollback-desktop", help="Restore the previous installed release")

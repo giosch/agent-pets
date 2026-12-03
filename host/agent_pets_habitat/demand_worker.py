@@ -45,15 +45,22 @@ def worker(directory,attempt):
                 failures=[]
                 def consume():
                     from .inbox import pending
+                    no_progress=None
                     try:
                         while not consumer_stop.is_set():
+                            before=habitat.checkpoint
                             try:
                                 pending(directory)
                                 consumer_ready.set()
                                 server.drain();habitat.reconcile_lifetimes(force=False)
                                 server.execution_presence.reconcile(habitat)
                                 replayed.set()
-                            except (OSError,sqlite3.OperationalError):pass
+                                no_progress=None
+                            except (OSError,sqlite3.OperationalError) as error:
+                                now=awake_time()
+                                if habitat.checkpoint!=before:no_progress=None
+                                elif no_progress is None:no_progress=now
+                                elif now-no_progress>=10:raise RuntimeError('Inbox storage is not making progress') from error
                             consumer_stop.wait(.25)
                     except BaseException as error:failures.append(error)
                 consumer=threading.Thread(target=consume,name='pet-inbox',daemon=True)
@@ -95,7 +102,7 @@ def worker(directory,attempt):
                                 active=bool(habitat.snapshot()['sessions'])
                                 if demand.final_check(directory,latest.get('revision',0),active,generation=generation,now=now):
                                     server.accept_drains=False;normal=True;break
-                        if not healthy and now-started>=120:
+                        if not healthy and replayed.is_set() and consumer.is_alive() and now-started>=120:
                             (directory/'starts'/generation).unlink(missing_ok=True);healthy=True
                 finally:
                     signal.setitimer(signal.ITIMER_REAL,10)

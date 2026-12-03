@@ -167,3 +167,7 @@ def test_old_login_close_cannot_remove_a_current_login_chat(world):
     event('a','prompt');event('a','approval',ref='wait')
     h.apply(Signal('codex','a','close'),observed=1,ingress={'epoch':'prior-login','awake':1})
     assert visible(h)==['codex:a'] and h.sessions['codex:a'].waits=={'wait':'approval'}
+    now[0]+=61;h.reconcile_lifetimes()
+    assert not visible(h)
+    h.apply(Signal('codex','a','close'),observed=1,ingress={'epoch':'prior-login','awake':1})
+    assert h.sessions['codex:a'].waits=={'wait':'approval'}

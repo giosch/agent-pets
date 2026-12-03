@@ -35,7 +35,7 @@ try:
     # Real default 60-second grace, with no display. No shortened production timer.
     wait(lambda:not control(directory,'ping'),80)
     wait(lambda:not demand.read(directory/'runtime.json',{}).get('ready'),5)
-    assert not list((directory/'wake').iterdir())
+    assert not list((directory/'wake').glob('*/run'))
     report['idle_exit_with_no_display']=True
     gift.command('pause')
     assert not demand.enqueue_signal(directory,Signal('codex','blocked','prompt'))
@@ -53,7 +53,7 @@ try:
     assert demand.activate(directory,current)
     wait(lambda:(directory/'tripped'/current['generation']).exists(),75)
     assert pending(directory)
-    assert not list((directory/'wake').iterdir())
+    assert not list((directory/'wake').glob('*/run'))
     assert int((directory/'starts'/current['generation']).read_text())==3
     report['missing_interpreter_three_attempts_and_backlog']=True
     replace(root/'current-release',pointer,0o600)

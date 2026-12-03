@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 
 from . import demand,mac_preflight as pre
 from .installation import atomic as replace
@@ -21,6 +22,16 @@ def profile():return Path.home()/'.agent-pets/gift'
 
 
 def install_root():return Path.home()/'Library/Application Support/AgentPetsGift'
+
+
+@contextmanager
+def maintenance_lock(directory):
+    import fcntl
+    directory.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (directory/'installation.lock').open('a+b') as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX)
+        try:yield
+        finally:fcntl.flock(handle,fcntl.LOCK_UN)
 
 
 def quiesce(directory,settings):
@@ -67,6 +78,10 @@ def verified_worker(directory,settings,timeout=20):
 
 
 def setup(expected_hash=None,*,no_open=False):
+    with maintenance_lock(profile()):return _setup(expected_hash,no_open=no_open)
+
+
+def _setup(expected_hash=None,*,no_open=False):
     uv=pre.supported()
     directory,root=profile(),install_root()
     directory.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -88,9 +103,14 @@ def setup(expected_hash=None,*,no_open=False):
     originals={}
     for source in selected:
         value=json.loads(config_path(source).read_text(encoding='utf-8-sig'))
-        originals[source]={event:[{**group,'hooks':[h for h in group.get('hooks',[]) if owned_hook(h,source,source_directory)]}
-            for group in value.get('hooks',{}).get(event,[]) if isinstance(group,dict) and
-            any(owned_hook(h,source,source_directory) for h in group.get('hooks',[]))] for event in HOOKS[source]}
+        originals[source]={}
+        for event in HOOKS[source]:
+            originals[source][event]=[]
+            for index,group in enumerate(value.get('hooks',{}).get(event,[])):
+                if not isinstance(group,dict):continue
+                owned=[h for h in group.get('hooks',[]) if owned_hook(h,source,source_directory)]
+                if owned:originals[source][event].append({'index':index,'group':group,'owned':owned,
+                    'others':[h for h in group.get('hooks',[]) if not owned_hook(h,source,source_directory)]})
     # Provision/self-test without changing the running release or stable launcher.
     launcher,version=pre.provision(root,uv,expected_hash,activate=False,owner_marker=ROOT_MARKER)
     files=('agent-pets','current-release','demand-runner','demand-startup')
@@ -108,7 +128,7 @@ def setup(expected_hash=None,*,no_open=False):
         generation=uuid.uuid4().hex
         epoch=demand.login_epoch(require_graphics=True)
         settings={**previous,'marker':demand.MARKER,'enabled':True,'paused':previous.get('paused',False),'activation':'ready',
-            'generation':generation,'launcher':str(launcher),'runner':str(root/'demand-runner'),
+            'generation':generation,'directory':str(directory),'launcher':str(launcher),'runner':str(root/'demand-runner'),
             'version':version,'previous_version':previous.get('version'),'epoch':epoch,
             'hold_epoch':epoch,'hold_until':demand.awake_time()+900,'hold_kind':'onboarding',
             'plist':str(root/('activation.'+generation+'.plist')),
@@ -117,13 +137,17 @@ def setup(expected_hash=None,*,no_open=False):
         with demand.gate(directory):
             # Keep the old preflight disabled marker: delayed old hooks must not collect.
             if old_pre:pre.atomic(legacy/'mac-preflight.json',{**old_pre,'enabled':False,'registering':False})
+            latest=demand.config(directory)
+            if installed:settings['paused']=latest.get('paused',settings['paused'])
+            settings['revision']=max(latest.get('revision',0),settings.get('revision',0))+1
             demand.atomic(directory/'demand.json',settings)
             (directory/'wake').mkdir(exist_ok=True,mode=0o700)
             # Move only owned obsolete generation markers out of watched demand.
-            for path in (directory/'wake').iterdir():
-                if path.is_file() and re.fullmatch('[a-f0-9]{32}',path.name):
+            for path in (directory/'wake').glob('*/run'):
+                if path.is_file() and re.fullmatch('[a-f0-9]{32}',path.parent.name):
                     (directory/'backlog').mkdir(exist_ok=True,mode=0o700)
-                    os.replace(path,directory/'backlog'/path.name)
+                    os.replace(path,directory/'backlog'/path.parent.name)
+            demand.marker(directory,settings).parent.mkdir(parents=True,exist_ok=True,mode=0o700)
             if not settings['paused']:demand.create_demand(directory,settings)
         for source in selected:
             if source_directory!=directory:configure(source,source_directory,remove=True)
@@ -147,8 +171,9 @@ def setup(expected_hash=None,*,no_open=False):
             else:replace(root/name,data,0o700 if name!='current-release' else 0o600)
         if installed:
             demand.atomic(directory/'demand.json',previous)
-            with demand.gate(directory):demand.create_demand(directory,previous)
-            demand.activate(directory,previous)
+            if previous.get('enabled') and not previous.get('paused'):
+                with demand.gate(directory):demand.create_demand(directory,previous)
+                demand.activate(directory,previous)
         else:
             demand.atomic(directory/'demand.json',{'marker':demand.MARKER,'enabled':False,'paused':True,
                 'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(launcher)})
@@ -162,15 +187,64 @@ def setup(expected_hash=None,*,no_open=False):
             path=config_path(source)
             current=json.loads(path.read_text(encoding='utf-8-sig'))
             for event,groups in originals[source].items():
-                if groups:current.setdefault('hooks',{}).setdefault(event,[]).extend(groups)
+                target=current.setdefault('hooks',{}).setdefault(event,[])
+                for saved in groups:
+                    original=saved['group'];index=min(saved['index'],len(target))
+                    if saved['others']:
+                        matches=[g for g in target if isinstance(g,dict) and
+                            {k:v for k,v in g.items() if k!='hooks'}=={k:v for k,v in original.items() if k!='hooks'} and
+                            all(h in g.get('hooks',[]) for h in saved['others'])]
+                        if matches:
+                            found=matches[0];hooks=found['hooks'][:]
+                            for position,handler in enumerate(original['hooks']):
+                                if handler in saved['owned']:hooks.insert(min(position,len(hooks)),handler)
+                            found['hooks']=hooks;continue
+                    target.insert(index,{**original,'hooks':saved['owned']})
             write_json_atomic(path,current)
         raise
 
 
 def command(action):
+    if action=='status':return _command(action)
+    with maintenance_lock(profile()):return _command(action)
+
+
+def _command(action):
     directory=profile();settings=demand.config(directory)
     if settings.get('marker')!=demand.MARKER:raise RuntimeError('No on-demand gift companion is installed')
     pre.restore_hook_paths(settings)
+    if action=='rollback':
+        version=settings.get('previous_version')
+        if not version or version==settings.get('version') or not re.fullmatch(r'\d+\.\d+\.\d+(?:a\d+)?',version):
+            raise RuntimeError('No previous on-demand release is available')
+        root=install_root();python=root/'releases'/version/'venv/bin/python'
+        if not (root/'releases'/version/'verified.json').is_file():raise RuntimeError('The previous runtime is incomplete')
+        subprocess.run([str(python),'-m','agent_pets_habitat.cli','self-test'],check=True)
+        pointer=(root/'current-release').read_bytes()
+        try:
+            quiesce(directory,settings)
+            replace(root/'current-release',(version+'\n').encode(),0o600)
+            with demand.gate(directory):
+                reverted=demand.config(directory)
+                reverted.update(version=version,previous_version=settings['version'],activation='ready')
+                demand.atomic(directory/'demand.json',reverted)
+            updated=demand.rotate(directory,settings['generation'],allow_paused=True)
+            if settings.get('paused'):
+                demand.stop_ingress(directory,paused=True)
+            elif updated:
+                if not demand.activate(directory,updated):raise RuntimeError('Could not register the previous release')
+                verified_worker(directory,updated)
+        except BaseException:
+            attempted=demand.config(directory)
+            demand.stop_ingress(directory,paused=True)
+            demand.bootout(attempted,timeout=10)
+            replace(root/'current-release',pointer,0o600)
+            demand.atomic(directory/'demand.json',settings)
+            if settings.get('enabled') and not settings.get('paused'):
+                with demand.gate(directory):demand.create_demand(directory,settings)
+                demand.activate(directory,settings)
+            raise
+        print('Restored the previous on-demand release.');return
     if action=='status':
         from .desktop import control
         running=control(directory,'ping')
@@ -204,7 +278,7 @@ def command(action):
                 demand.atomic(directory/'demand.json',updated)
                 demand.create_demand(directory,updated)
         else:updated=demand.rotate(directory,settings['generation'],allow_paused=action=='resume')
-        if updated and not demand.activate(directory,updated):raise RuntimeError('Could not activate Agent Pets')
+        if not updated or not demand.activate(directory,updated):raise RuntimeError('Could not activate Agent Pets; retry the command')
         if action=='settings':pre.open_page(directory)
         return
     raise ValueError('Unknown gift command')

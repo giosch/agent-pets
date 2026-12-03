@@ -16,20 +16,22 @@ def profile(tmp_path,monkeypatch):
     state=tmp_path/'profile';state.mkdir()
     mutex=threading.RLock()
     @contextmanager
-    def gate(_):
+    def gate(_,**kwargs):
         with mutex:yield
     monkeypatch.setattr(demand,'gate',gate)
+    monkeypatch.setattr(demand,'activation_gate',gate)
     monkeypatch.setattr(demand,'login_epoch',lambda **_: 'login')
     monkeypatch.setattr(demand,'awake_time',lambda:100.)
     monkeypatch.setattr(demand,'activate',lambda *_:True)
     demand.atomic(state/'demand.json',{'marker':demand.MARKER,'enabled':True,'paused':False,
-        'activation':'ready','generation':'a'*32,'epoch':'login','revision':0,'launcher':'/stable/agent-pets'})
+        'activation':'ready','generation':'a'*32,'epoch':'login','revision':0,'launcher':str(tmp_path/'agent-pets'),
+        'directory':str(state),'runner':str(tmp_path/'demand-runner')})
     return state
 
 
 def test_job_uses_only_queue_demand_not_login_discovery(profile):
     value=demand.job(profile,profile.parent,'a'*32)
-    assert value['QueueDirectories']==[str(profile/'wake')]
+    assert value['QueueDirectories']==[str(profile/'wake'/('a'*32))]
     assert not {'KeepAlive','RunAtLoad','StartInterval','AbandonProcessGroup'} & value.keys()
     assert value['ThrottleInterval']==10
 
@@ -61,10 +63,10 @@ def test_concurrent_first_hooks_are_durable_and_have_one_wake_token(profile):
 def test_hook_after_final_check_recreates_demand_and_is_replayed_once(profile):
     settings=demand.config(profile);demand.create_demand(profile,settings)
     assert demand.final_check(profile,0,False,generation='a'*32,now=100)
-    assert not (profile/'wake'/('a'*32)).exists()
+    assert not demand.marker(profile,demand.config(profile)).exists()
     # Old worker is now sending rest/closing handles. Its successor owns this event.
     demand.enqueue_signal(profile,Signal('codex','new','prompt'))
-    assert (profile/'wake'/('a'*32)).exists()
+    assert demand.marker(profile,demand.config(profile)).exists()
     h=Habitat(lifetime=Lifetimes('login',clock=lambda:100.))
     inbox.drain(profile,h);inbox.drain(profile,h)
     assert len(h.sessions)==1 and h.sequence==1
@@ -132,3 +134,26 @@ def test_onboarding_only_ends_on_verified_normal_usb_identity(profile):
     assert demand.enrollment_verified(profile,'login',{**info,'usb_role':'live'})
     assert demand.config(profile)['enrolled_unit']=='ECD61B3B2B88'
     assert demand.config(profile)['hold_until']==0
+
+
+def test_connections_stop_can_be_explicitly_resumed(profile,monkeypatch):
+    monkeypatch.setattr(demand,'_bootout',lambda *_,**__:None)
+    demand.stop_ingress(profile,paused=True)
+    settings=demand.config(profile)
+    assert demand.rotate(profile,settings['generation']) is None
+    updated=demand.rotate(profile,settings['generation'],allow_paused=True)
+    assert updated and not updated['paused'] and demand.marker(profile,updated).exists()
+
+
+def test_pause_during_repair_is_never_undone(profile,monkeypatch):
+    monkeypatch.setattr(demand,'_bootout',lambda *_,**__:demand.stop_ingress(profile,paused=True))
+    assert demand.rotate(profile,'a'*32) is None
+    assert demand.config(profile)['paused']
+
+
+def test_previous_login_registration_lease_cannot_suppress_first_hook(profile,monkeypatch):
+    settings=demand.config(profile);settings.update(register_epoch='old-boot',register_until=10**12)
+    demand.atomic(profile/'demand.json',settings)
+    with patch.object(demand,'activate',return_value=True) as activate:
+        assert demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+        activate.assert_called_once()

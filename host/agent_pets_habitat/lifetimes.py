@@ -52,7 +52,8 @@ class Lifetimes:
             result[sid]={"active":item.get("active") is True,"awake":item.get("awake",0),
                          "pid":item.get("pid",0) if type(item.get("pid")) is int else 0,
                          "start":item.get("start","") if isinstance(item.get("start"),str) else "",
-                         "shared":item.get("shared") is True,"dedicated":item.get("dedicated") is True}
+                         "shared":item.get("shared") is True,"dedicated":item.get("dedicated") is True,
+                         "seen":item.get("seen") is True}
         return {"epoch":self.epoch,"sessions":result}
 
     def visible(self,evidence,sid):
@@ -77,7 +78,7 @@ class Lifetimes:
                     if not owner[0] and self.owners.get(prior,('unknown',False))[0]=='alive':owner=prior
                     entries[sid]={"active":True,"awake":stamp,"pid":owner[0],"start":owner[1],
                         "shared":previous.get("shared",False) if prior==owner else False,
-                        "dedicated":previous.get("dedicated",False) if prior==owner else False}
+                        "dedicated":previous.get("dedicated",False) if prior==owner else False,"seen":True}
         counts=Counter((e["pid"],e["start"]) for e in entries.values() if e["pid"] and e["start"])
         statuses={}
         gone=set()

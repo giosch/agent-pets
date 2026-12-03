@@ -122,8 +122,14 @@ def provision(root, uv, expected_hash=None, *, activate=True, owner_marker=MARKE
     accepted = {"version": version, "sha256": digest, "source": wheel.split("#", 1)[0]}
     if read(release / "verified.json") != accepted:
         if release.exists():
-            raise RuntimeError("An incomplete preflight version exists; remove the preflight before retrying")
+            incomplete=read(release/'provisioning.json',{})
+            active=(root/'current-release').read_text().strip() if (root/'current-release').is_file() else None
+            if (owner_marker!=MARKER and incomplete=={'marker':owner_marker,**accepted} and active!=version and
+                    not release.is_symlink() and release.resolve().is_relative_to(root.resolve())):
+                shutil.rmtree(release)  # Only our known, interrupted, non-selected candidate.
+            else:raise RuntimeError("An incomplete or unrecognized runtime exists; it was preserved")
         release.mkdir(parents=True)
+        atomic(release/'provisioning.json',{'marker':owner_marker,**accepted})
         try:
             subprocess.run([uv, "venv", "--python", sys._base_executable, str(release / "venv")], check=True)
             subprocess.run([uv, "pip", "install", "--python", str(python), "--only-binary=:all:",
@@ -132,6 +138,7 @@ def provision(root, uv, expected_hash=None, *, activate=True, owner_marker=MARKE
             subprocess.run([str(python), "-m", "agent_pets_habitat.cli", "self-test"], check=True)
             subprocess.run([str(python), "-c", "import serial, bleak, hid; import bleak.backends.corebluetooth.client"], check=True)
             atomic(release / "verified.json", accepted)
+            (release/'provisioning.json').unlink(missing_ok=True)
         except BaseException:
             # Only this newly created release is removed. Never move a venv:
             # its installed scripts contain absolute interpreter paths.

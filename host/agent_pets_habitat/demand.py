@@ -65,7 +65,7 @@ def config(directory):return read(directory/'demand.json',{})
 def marker(directory,settings):
     generation=settings.get('generation','')
     if not re.fullmatch('[a-f0-9]{32}',generation):raise ValueError('Invalid demand generation')
-    return directory/'wake'/generation
+    return directory/'wake'/generation/'run'
 
 
 def create_demand(directory,settings):
@@ -77,9 +77,9 @@ def create_demand(directory,settings):
 def job(directory,root,generation):
     guard=('if [ -f "$1" ]; then exec /bin/sh "$1" "$2" "$3" "$4"; fi; '
            'mkdir -p "$2/tripped" "$2/backlog"; /bin/date +%s > "$2/tripped/$4"; '
-           'if [ -f "$2/wake/$4" ]; then mv "$2/wake/$4" "$2/backlog/$4"; fi')
+           'if [ -f "$2/wake/$4/run" ]; then mv "$2/wake/$4/run" "$2/backlog/$4"; fi')
     return {'Label':LABEL,'ProgramArguments':['/bin/sh','-c',guard,'agent-pets',str(root/'demand-runner'),str(directory),str(root/'agent-pets'),generation],
-            'QueueDirectories':[str(directory/'wake')],'ThrottleInterval':10,
+            'QueueDirectories':[str(directory/'wake'/generation)],'ThrottleInterval':10,
             'LimitLoadToSessionType':'Aqua','StandardOutPath':str(directory/'host.log'),
             'StandardErrorPath':str(directory/'host.log')}
 
@@ -95,16 +95,29 @@ def register(directory,settings):
             raise RuntimeError('macOS could not register Agent Pets; queued events are retained')
 
 
+@contextmanager
+def activation_gate(directory,blocking=True):
+    import fcntl
+    with (directory/'activation.lock').open('a+b') as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX|(0 if blocking else fcntl.LOCK_NB))
+        try:yield
+        finally:fcntl.flock(handle,fcntl.LOCK_UN)
+
+
 def activate(directory,settings):
     try:
-        register(directory,settings)
-        with gate(directory):
+        with activation_gate(directory,blocking=False):
             latest=config(directory)
-            if latest.get('generation')==settings['generation']:
-                latest['registered_epoch']=settings.get('registration_epoch')
-                latest['registered_awake']=awake_time()
-                latest['register_until']=0
-                atomic(directory/'demand.json',latest)
+            if (latest.get('generation')!=settings['generation'] or not latest.get('enabled') or
+                    latest.get('paused') or latest.get('activation')!='ready'):return False
+            register(directory,latest)
+            with gate(directory):
+                latest=config(directory)
+                if latest.get('generation')==settings['generation']:
+                    latest['registered_epoch']=settings.get('registration_epoch')
+                    latest['registered_awake']=awake_time()
+                    latest['register_until']=0
+                    atomic(directory/'demand.json',latest)
         (directory/'activation-error.json').unlink(missing_ok=True)
         return True
     except (OSError,RuntimeError,subprocess.SubprocessError) as error:
@@ -127,19 +140,20 @@ def enqueue_signal(directory,signal):
         settings['revision']=settings.get('revision',0)+1
         atomic(directory/'demand.json',settings)
         run=(settings.get('activation')=='ready' and not tripped.exists() and
-             stamp>=settings.get('register_until',0) and
+             (epoch!=settings.get('register_epoch') or stamp>=settings.get('register_until',0)) and
              (epoch!=settings.get('registered_epoch') or stamp-settings.get('registered_awake',0)>=60))
         if run:
             settings['register_until']=stamp+2
+            settings['register_epoch']=epoch
             atomic(directory/'demand.json',settings)
     if not run and settings.get('activation')=='repair' and signal.kind in SUBSTANTIVE:
-        try:settings=rotate(directory,settings['generation']);run=bool(settings)
+        try:settings=rotate(directory,settings['generation'],nonblocking=True);run=bool(settings)
         except (OSError,RuntimeError,subprocess.SubprocessError):pass
     elif not run and settings.get('activation')=='ready' and tripped.exists() and signal.kind in SUBSTANTIVE:
         try:trip_time=float(tripped.read_text().strip())
         except (OSError,ValueError):trip_time=tripped.stat().st_mtime
         if time.time()-trip_time>=300:
-            try:settings=rotate(directory,settings['generation']);run=bool(settings)
+            try:settings=rotate(directory,settings['generation'],nonblocking=True);run=bool(settings)
             except (OSError,RuntimeError,subprocess.SubprocessError):pass
     if run:activate(directory,{**settings,'registration_epoch':epoch})
     return True
@@ -168,13 +182,18 @@ def stop_ingress(directory,*,paused=False,uninstall=False):
         atomic(directory/'demand.json',settings)
         old=marker(directory,settings)
         if old.exists():
-            parked=directory/'backlog'/old.name
+            parked=directory/'backlog'/settings['generation']
             parked.parent.mkdir(exist_ok=True,mode=0o700)
             os.replace(old,parked)
     return settings
 
 
 def bootout(settings,timeout=2):
+    directory=Path(settings['directory'])
+    with activation_gate(directory):_bootout(settings,timeout)
+
+
+def _bootout(settings,timeout=2):
     target=f'gui/{os.getuid()}/{LABEL}'
     current=subprocess.run(['/bin/launchctl','print',target],capture_output=True,text=True,timeout=timeout)
     if current.returncode:return
@@ -183,21 +202,28 @@ def bootout(settings,timeout=2):
     subprocess.run(['/bin/launchctl','bootout',target],capture_output=True,text=True,timeout=timeout,check=True)
 
 
-def rotate(directory,expected_generation,*,allow_paused=False):
+def rotate(directory,expected_generation,*,allow_paused=False,nonblocking=False):
+    try:
+        with activation_gate(directory,blocking=not nonblocking):
+            return _rotate(directory,expected_generation,allow_paused=allow_paused)
+    except BlockingIOError:return None
+
+
+def _rotate(directory,expected_generation,*,allow_paused=False):
     from .installation import atomic as replace
     with gate(directory):
         settings=config(directory)
         if (settings.get('generation')!=expected_generation or not settings.get('enabled') or
                 settings.get('paused') and not allow_paused or
-                settings.get('activation') not in {'ready','repair','quiescing'}):return None
+                settings.get('activation') not in ({'ready','repair','quiescing','stopping'} if allow_paused else {'ready','repair'})):return None
         previous=dict(settings)
         settings['activation']='registering'
         atomic(directory/'demand.json',settings)
         old=marker(directory,settings)
         if old.exists():
             (directory/'backlog').mkdir(exist_ok=True,mode=0o700)
-            os.replace(old,directory/'backlog'/old.name)
-    try:bootout(previous,timeout=2)
+            os.replace(old,directory/'backlog'/expected_generation)
+    try:_bootout(previous,timeout=2)
     except (OSError,RuntimeError,subprocess.SubprocessError):
         with gate(directory):
             latest=config(directory)
