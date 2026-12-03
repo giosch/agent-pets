@@ -9,11 +9,15 @@ installer, or permanently open Terminal/browser is part of this direction.
 
 ## Acceptance gates and current status
 
-1. **Managed Mac: pending.** An isolated Python 3.14 preflight candidate exercises
-   the real companion/native libraries through launchd. See [the manual test](mac-preflight.md).
-   A successful foreground or CI import is not proof of background Bluetooth.
-2. **Web ownership prototype: not started.** Do not expand firmware/public-site
-   changes until the real managed-Mac test passes.
+1. **Managed Mac: passed by user report, 2026-12-03.** Python candidate 0.2.0a1
+   installed and Connections opened. Following the USB, real agent event, wireless,
+   closed Terminal/browser and sleep/wake instructions, the maker reported that
+   everything worked flawlessly. The welcome banner remained because Finish was
+   deliberately disabled. Existing uv 0.13.9, Python 3.14, macOS 27.2.1, arm64.
+   Mac model, Chrome version and exact Bluetooth backend remain unrecorded;
+   cold first-hook launch and expiry are separate lifecycle acceptance items.
+2. **Web ownership prototype: in progress.** [Prototype checks](web-setup-prototype.md).
+   Firmware/build and automated protocol checks are separate from physical evidence.
 3. **Full lifecycle: pending.** Concurrency, failure recovery, owner tracking,
    short per-session timeouts and transactional maintenance follow gate 1.
 4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,

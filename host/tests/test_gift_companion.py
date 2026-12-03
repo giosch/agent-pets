@@ -176,6 +176,56 @@ def test_windows_explicit_find_preserves_tinyusb_control_lines(tmp_path):
         probe.assert_called_once_with('COM6',software_cdc=True)
 
 
+@pytest.mark.parametrize('product,serial',[
+    ('Agent Pets Web Setup','ECD61B3B2B88'),
+    ('Agent Pets','ECD61B3B2B88-WEB'),
+    (None,'ecd61b3b2b88-web'),
+])
+@pytest.mark.parametrize('pinned',[False,True])
+@pytest.mark.parametrize('find',[False,True])
+def test_web_port_is_never_opened_even_when_pinned_or_explicitly_found(tmp_path,product,serial,pinned,find):
+    from types import SimpleNamespace
+    controller=Companion(None,tmp_path)
+    if pinned: controller.saved={'unit':'ECD61B3B2B88'}
+    controller.allow_probe=find
+    port=SimpleNamespace(vid=0x303a,pid=0x1001,product=product,serial_number=serial,device='COM6')
+    with patch('serial.tools.list_ports.comports',return_value=[port]),patch('agent_pets_habitat.companion.USBLink') as probe:
+        assert controller.find_usb() is None
+        assert controller.web_setup_present
+        probe.assert_not_called()
+
+
+def test_enumeration_race_to_web_role_closes_before_adopting(tmp_path):
+    from types import SimpleNamespace
+    controller=Companion(None,tmp_path)
+    port=SimpleNamespace(vid=0x303a,pid=0x1001,product='Agent Pets',serial_number='ECD61B3B2B88',device='COM6')
+    with patch('serial.tools.list_ports.comports',return_value=[port]),patch('agent_pets_habitat.companion.USBLink') as probe:
+        probe.return_value.info={'unit':'ECD61B3B2B88','usb_role':'web'}
+        assert controller.find_usb() is None
+        probe.return_value.close.assert_called_once()
+
+
+def test_web_pet_does_not_count_as_second_live_candidate(tmp_path):
+    from types import SimpleNamespace
+    controller=Companion(None,tmp_path)
+    ports=[SimpleNamespace(vid=0x303a,pid=0x1001,product='Agent Pets',serial_number='ECD61B3B2B88',device='COM6'),
+           SimpleNamespace(vid=0x303a,pid=0x1001,product='Agent Pets Web Setup',serial_number='AAAAAAAAAAAA-WEB',device='COM7')]
+    with patch('serial.tools.list_ports.comports',return_value=ports),patch('agent_pets_habitat.companion.USBLink') as probe:
+        probe.return_value.info={'unit':'ECD61B3B2B88'}
+        assert controller.find_usb() is probe.return_value
+        probe.assert_called_once_with('COM6',software_cdc=True)
+
+
+def test_manual_serial_reopen_checks_fresh_role_descriptor():
+    from types import SimpleNamespace
+    from agent_pets_habitat.serial_display import assert_live_port
+    live=SimpleNamespace(device='COM6',product='Agent Pets',serial_number='ECD61B3B2B88')
+    web=SimpleNamespace(device='COM6',product=None,serial_number='ECD61B3B2B88-WEB')
+    with patch('serial.tools.list_ports.comports',side_effect=[[live],[web]]):
+        assert_live_port('COM6')
+        with pytest.raises(ValueError,match='Web setup'): assert_live_port('COM6')
+
+
 def test_hid_identity_uses_feature_unit_instead_of_os_bluetooth_mac():
     from types import SimpleNamespace
     from agent_pets_habitat.hid_display import HidDisplay

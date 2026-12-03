@@ -113,9 +113,9 @@ bool habitatScreenOff() { return powerPolicy.stage == PowerPolicy::Stage::Off; }
 static bool demo = false, connected = false;
 static bool bluetoothSource = false;
 static uint32_t lastSnapshot = 0, lastBridge = 0, bridgeGeneration = 0;
-static bool bridgeSeen = false, backendOnline = false, snapshotCurrent = false;
+static bool bridgeSeen = false, backendOnline = false, snapshotCurrent = false, intentionalRest = false;
 static constexpr uint32_t BRIDGE_TIMEOUT_MS = 3500;
-enum class LinkState { PcOffline, CompanionOffline, BackendOffline, Live };
+enum class LinkState { PcOffline, CompanionOffline, BackendOffline, Live, Resting, WebSetup };
 
 static bool bridgeActive()
 {
@@ -125,6 +125,8 @@ static bool bridgeActive()
 
 static LinkState linkState()
 {
+  if (giftWebSetup()) return LinkState::WebSetup;
+  if (intentionalRest) return LinkState::Resting;
   bool active = bridgeActive();
   if (!bluetoothConnected() && !(active && !bluetoothSource)) return LinkState::PcOffline;
   if (!active) return LinkState::CompanionOffline;
@@ -135,6 +137,8 @@ static LinkState linkState()
 static const char* linkLabel()
 {
   switch (linkState()) {
+    case LinkState::WebSetup: return "Web setup";
+    case LinkState::Resting: return "Ready for next session";
     case LinkState::PcOffline: return "PC disconnected";
     case LinkState::CompanionOffline: return "Companion offline";
     case LinkState::BackendOffline: return "Backend not found";
@@ -265,10 +269,21 @@ static int slotX(int slot, int count)
 
 bool habitatReceive(const cJSON* root, bool wireless)
 {
+  // Guard every transport before dispatch, including old Bluetooth Finish frames.
+  if (giftBusy() || giftTransitioning() || giftWebSetup()) return false;
   if (!strcmp(habitatString(root,"type"),"setup_complete")) return wireless?giftFinish():giftCommand(root);
-  if (giftBusy()) return false;
+  if (!strcmp(habitatString(root,"type"),"intentional_rest")) {
+    const cJSON* version=cJSON_GetObjectItemCaseSensitive(root,"version");
+    if (!integer(version) || version->valueint!=1 || !bridgeActive() || wireless!=bluetoothSource) return false;
+    intentionalRest=true; connected=false; snapshotCurrent=false;
+    petCount=totalPets=0; pcActivityToken=""; bubbleUntil=0;
+    for (auto& departure: departures) departure.started=0;
+    redrawRequested=true;
+    return true;
+  }
   const cJSON* heartbeat = cJSON_GetObjectItemCaseSensitive(root, "hb");
   if (heartbeat) {
+    if (intentionalRest) return false;
     const cJSON* clock = cJSON_GetObjectItemCaseSensitive(root, "t");
     if (!cJSON_IsString(heartbeat) || !integer(clock) || clock->valueint >= 86400) return false;
     bool sameStream = bridgeActive() && wireless == bluetoothSource;
@@ -390,6 +405,7 @@ bool habitatReceive(const cJSON* root, bool wireless)
   for (int i = 0; i < count; ++i) pets[i] = next[i];
   petCount = count;
   totalPets = total->valueint;
+  intentionalRest = false; // Only a fully validated fresh snapshot resumes the pet.
   connected = true;
   bridgeReceived(wireless, true);
   snapshotCurrent = true;
@@ -688,6 +704,8 @@ static void drawPetBubble(uint32_t now)
     String title, words;
     switch (linkState()) {
       case LinkState::Live: title = "All connected"; words = "Your pets are up to date."; break;
+      case LinkState::WebSetup: title = "Web setup"; words = "Open pets.giosch.com in Chrome, then Connect."; break;
+      case LinkState::Resting: title = "Ready for next session"; words = "Your pet will return when you start working."; break;
       case LinkState::PcOffline: title = "PC disconnected"; words = "Reconnect Bluetooth or plug in USB."; break;
       case LinkState::CompanionOffline: title = "Waiting for companion"; words = "Start Agent Pets on your computer."; break;
       default: title = "Waiting for habitat"; words = "Open the Agent Pets habitat host."; break;
@@ -852,6 +870,7 @@ static void drawSettings()
   canvas.setFont(&fonts::Font4);
   canvas.setTextColor(UI_INK);
   canvas.drawString("Settings", 22, 19);
+  settingsButton(264, 12, 144, giftWebSetup()?"Done":"Web setup", false);
   canvas.fillRoundRect(424, 12, 42, 38, 10, UI_SURFACE);
   canvas.drawLine(439, 25, 451, 37, UI_INK);
   canvas.drawLine(451, 25, 439, 37, UI_INK);
@@ -928,9 +947,70 @@ static void drawSettings()
     canvas.drawString(status, 162, 113);
     settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair Mac");
     bool confirming = forgetConfirm.secondsLeft(esp_timer_get_time()) != 0;
-    settingsButton(162, 260, 276, "Set up another Mac", false);
+    settingsButton(162, 260, 276, giftWebSetup()?"Finish web setup":"Web setup", false);
     settingsButton(162, 206, 276, confirming ? "Tap again to forget Macs" : "Forget paired Macs", false);
   }
+}
+
+cJSON* habitatWebSettings()
+{
+  cJSON* result=cJSON_CreateObject();
+  cJSON_AddNumberToObject(result,"brightness",habitatBrightness());
+  cJSON_AddNumberToObject(result,"volume",buttonAudioVolume());
+  cJSON_AddBoolToObject(result,"muted",buttonAudioMuted());
+  cJSON_AddBoolToObject(result,"voice",buttonAudioVoiceEnabled());
+  cJSON_AddNumberToObject(result,"idle_minutes",idleMinutes);
+  cJSON_AddBoolToObject(result,"battery_installed",batteryInstalled);
+  cJSON_AddNumberToObject(result,"battery_mv",batteryMv);
+  cJSON_AddNumberToObject(result,"character",character);
+  cJSON_AddNumberToObject(result,"scenery",scenery);
+  cJSON* characters=cJSON_AddArrayToObject(result,"characters");
+  for (const auto& entry: artCharacters) cJSON_AddItemToArray(characters,cJSON_CreateString(entry.name));
+  cJSON* backdrops=cJSON_AddArrayToObject(result,"sceneries");
+  for (const auto& entry: artBackdrops) cJSON_AddItemToArray(backdrops,cJSON_CreateString(entry.name));
+  return result;
+}
+
+bool habitatWebSetting(const cJSON* root)
+{
+  // One persistent field per request: validate, commit/read back, then apply.
+  if (!giftWebSetup() || giftBusy() || giftTransitioning()) return false;
+  const char* field=habitatString(root,"field");
+  const cJSON* value=cJSON_GetObjectItemCaseSensitive(root,"value");
+  bool boolean=cJSON_IsBool(value), numeric=integer(value);
+  bool flag=cJSON_IsTrue(value), saved=false;
+  int number=numeric?value->valueint:-1;
+  if (!strcmp(field,"brightness") && number>=1 && number<=100) {
+    uint8_t raw=(number*255+50)/100;
+    saved=preferences.putUChar("brightness",raw)==1 && preferences.getUChar("brightness",0)==raw;
+    if(saved) habitatSetBrightness(number,false);
+  } else if (!strcmp(field,"volume") && number>=0 && number<=100) {
+    saved=preferences.putUChar("volume",number)==1 && preferences.getUChar("volume",255)==number;
+    if(saved) buttonAudioSetVolume(number);
+  } else if (!strcmp(field,"muted") && boolean) {
+    saved=preferences.putBool("muted",flag)==1 && preferences.getBool("muted",!flag)==flag;
+    if(saved) buttonAudioMute(flag);
+  } else if (!strcmp(field,"voice") && boolean) {
+    saved=preferences.putBool("voice",flag)==1 && preferences.getBool("voice",!flag)==flag;
+    if(saved) buttonAudioVoice(flag);
+  } else if (!strcmp(field,"battery_installed") && boolean) {
+    saved=preferences.putBool("battery",flag)==1 && preferences.getBool("battery",!flag)==flag;
+    if(saved) {
+      batteryInstalled=flag; batteryMv=0;
+      if(flag) readBattery(true); else bluetoothBattery(-1);
+    }
+  } else if (!strcmp(field,"idle_minutes") && (number==0 || number==1 || number==5 || number==15 || number==30)) {
+    saved=preferences.putUChar("idlemins",number)==1 && preferences.getUChar("idlemins",255)==number;
+    if(saved) { idleMinutes=number; powerPolicy.timeout=uint32_t(number)*60000; }
+  } else if (!strcmp(field,"character") && number>=0 && number<int(sizeof(artCharacters)/sizeof(artCharacters[0]))) {
+    saved=preferences.putUChar("character",number)==1 && preferences.getUChar("character",255)==number;
+    if(saved) character=number;
+  } else if (!strcmp(field,"scenery") && number>=0 && number<int(sizeof(artBackdrops)/sizeof(artBackdrops[0]))) {
+    saved=preferences.putUChar("scenery",number)==1 && preferences.getUChar("scenery",255)==number;
+    if(saved) { scenery=number; loadBackdrop(); }
+  }
+  if(saved) { habitatInteraction(); redrawRequested=true; }
+  return saved;
 }
 
 void habitatPowerMenu(bool visible)
@@ -1052,7 +1132,9 @@ static void drawGiftBanner()
     canvas.drawPixel(left+x,top+y,uint16_t((r<<11)|(g<<5)|b));
   }
   canvas.setFont(&fonts::Font2); canvas.setTextColor(0xFFFF); canvas.setTextDatum(MC_DATUM);
-  canvas.drawString(giftBusy()?"Updating... Keep USB connected":"Connect to your Mac | pets.giosch.com",240,top+height/2);
+  canvas.drawString(giftBusy()?"Updating... Keep USB connected":"Web setup | pets.giosch.com",240,top+height/2);
+  if (giftWebSetup() && !giftBusy() && !giftTransitioning() && !settingsPage)
+    settingsButton(384, 270, 88, "Done", false);
 }
 
 static void render()
@@ -1062,7 +1144,7 @@ static void render()
   else {
     if (settingsPage) drawSettings();
     else drawHabitat(millis());
-    if (giftBusy() || (giftWelcome() && !settingsPage)) {
+    if (giftBusy() || (giftWelcome() && !connected && !settingsPage)) {
       drawGiftBanner();
     }
     drawBattery();
@@ -1170,7 +1252,11 @@ uint32_t habitatTick()
   if (uiVisible && !settingsPage && !touched && now - lastUiTouch >= UI_IDLE_MS) {
     uiVisible = false;
   }
-  if (powerMenu) {
+  if (giftBusy() || giftTransitioning()) {
+    // Keep touch scanning and wake handling, but no settings/exit during commit.
+  } else if (giftWebSetup() && firstTouch && !settingsPage && !powerMenu && x>=384 && y>=270) {
+    giftFinish(); lastButtonTouch=now;
+  } else if (powerMenu) {
     if(firstTouch) {
       lastButtonTouch=now;
       if(x>=112 && x<=368 && y>=162 && y<=202) habitatDeepSleep();
@@ -1193,6 +1279,8 @@ uint32_t habitatTick()
       if (x >= 424 && y <= 54) {
         settingsPage = 0;
         buttonAudioPlay();
+      } else if (x >= 264 && x <= 408 && y >= 12 && y <= 50) {
+        if (giftWebSetup()) giftFinish(); else giftRearm();
       } else if (x >= 14 && x <= 126 && y >= 82 && y <= 122) {
         settingsPage = 1;
         buttonAudioPlay();
@@ -1235,7 +1323,7 @@ uint32_t habitatTick()
         else bluetoothPair();
         buttonAudioPlay();
       } else if (settingsPage == 2 && x >= 162 && x <= 438 && y >= 260 && y <= 300) {
-        giftRearm();
+        if (giftWebSetup()) giftFinish(); else giftRearm();
       } else if (settingsPage == 2 && x >= 162 && x <= 438 && y >= 206 && y <= 246) {
         if (forgetConfirm.secondsLeft(esp_timer_get_time())) { forgetConfirm.cancel(); bluetoothForget(); }
         else forgetConfirm.arm(esp_timer_get_time(), 5);
@@ -1352,7 +1440,7 @@ void habitatPowerTest(uint32_t timeout, uint32_t warning)
 
 bool habitatDeepSleep(uint32_t testWakeSeconds)
 {
-  if (giftBusy()) return false;
+  if (giftBusy() || giftTransitioning()) return false;
   if (digitalRead(0)==LOW) return false; // Do not arm an already-held wake button.
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   if (esp_sleep_enable_ext1_wakeup_io(1ULL, ESP_EXT1_WAKEUP_ANY_LOW)!=ESP_OK) return false;

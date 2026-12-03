@@ -92,7 +92,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     discarding = false;
     hidActive = false;
     xQueueReset(incoming);
-    if (!bluetoothPairSeconds() && !NimBLEDevice::isBonded(peer.getIdAddress())) {
+    if (giftWebSetup() || (!bluetoothPairSeconds() && !NimBLEDevice::isBonded(peer.getIdAddress()))) {
       s->disconnect(peer);
       return;
     }
@@ -108,7 +108,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     PetSerial.println("{\"event\":\"bluetooth_disconnected\"}");
   }
   void onAuthenticationComplete(NimBLEConnInfo& peer) override {
-    if (!peer.isEncrypted() || !peer.isBonded()) {
+    if (giftWebSetup() || !peer.isEncrypted() || !peer.isBonded()) {
       server->disconnect(peer);
       return;
     }
@@ -121,7 +121,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 
 class ReceiveCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& peer) override {
-    if (!secured || !peer.isEncrypted()) return;
+    if (giftWebSetup() || !secured || !peer.isEncrypted()) return;
     if (millis() - lastChunk > 2000) {
       used = 0;
       discarding = false;
@@ -153,7 +153,7 @@ class ReceiveCallbacks : public NimBLECharacteristicCallbacks {
 
 class HidReceiveCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& peer) override {
-    if (!secured || !peer.isEncrypted()) return;
+    if (giftWebSetup() || !secured || !peer.isEncrypted()) return;
     auto value = characteristic->getValue();
     if (value.size() != 63) { hidActive = false; return; }
     const uint8_t* p = value.data();
@@ -270,7 +270,7 @@ void bluetoothBegin()
 }
 
 void bluetoothPair() {
-  if (!server) return;
+  if (!server || giftWebSetup() || giftBusy() || giftTransitioning()) return;
   portENTER_CRITICAL(&pairLock);
   pairWindow.arm(esp_timer_get_time(), 120);
   portEXIT_CRITICAL(&pairLock);
@@ -305,7 +305,7 @@ void bluetoothTick()
   }
   if (notifyBattery.exchange(false)) ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &batteryEvent);
   auto advertising = NimBLEDevice::getAdvertising();
-  bool wanted = !server->getConnectedCount() && (bluetoothBonded() || bluetoothPairSeconds());
+  bool wanted = !giftWebSetup() && !giftTransitioning() && !server->getConnectedCount() && (bluetoothBonded() || bluetoothPairSeconds());
   if (wanted && !advertising->isAdvertising()) advertising->start();
   else if (!wanted && advertising->isAdvertising()) advertising->stop();
   static Record record;

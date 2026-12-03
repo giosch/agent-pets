@@ -185,6 +185,23 @@ def read_events(directory, url, messages, stop):
         stop.wait(2)
 
 
+def is_web_setup_port(info):
+    """Veto before open: either descriptor survives OS product-name caching."""
+    return (info.product or "").strip().casefold() == "agent pets web setup" or (
+        info.serial_number or "").upper().endswith("-WEB")
+
+
+def port_unit(info):
+    value = (info.serial_number or "").upper().removesuffix("-WEB").replace(":", "")
+    return value if len(value) == 12 and all(c in "0123456789ABCDEF" for c in value) else None
+
+
+def assert_live_port(port):
+    from serial.tools.list_ports import comports
+    if any(p.device == port and is_web_setup_port(p) for p in comports()):
+        raise ValueError("Pet is in Web setup; finish at pets.giosch.com first")
+
+
 def is_software_cdc(info):
     unit = info.serial_number or ""
     # Windows' CDC driver omits the USB product string. Gift TinyUSB uses the
@@ -218,6 +235,7 @@ def run(port, directory, url=None):
         while True:
             try:
                 with serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=2) as device:
+                    assert_live_port(port)  # COM names can be reused after a role restart.
                     device.dtr = software_cdc(port)
                     device.rts = device.dtr
                     device.port = port

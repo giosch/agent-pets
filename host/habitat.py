@@ -108,6 +108,8 @@ def main():
     uninstall.add_argument("--purge-data", action="store_true", help="Also erase saved sessions and installed packs")
     uninstall.add_argument("--choose-data", action="store_true", help="Ask whether to keep saved habitat data")
     commands.add_parser("self-test", help="Verify the bundled runtime and artwork")
+    web_setup = commands.add_parser("web-setup", help="Serve the bundled USB settings/updater page offline")
+    web_setup.add_argument("--port", type=int, default=0)
     start = commands.add_parser("serve", help="Serve the browser habitat on loopback")
     start.add_argument("--port", type=int, default=19873)
     start.add_argument("--open", action="store_true", help="Open a local browser tab")
@@ -142,6 +144,9 @@ def main():
             mac_preflight.worker(directory)
         else:
             mac_preflight.command(args.action)
+    elif args.command == "web-setup":
+        from agent_pets_habitat.web_setup import serve
+        serve(args.port)
     elif args.command == "bluetooth-display":
         from agent_pets_habitat.device_display import run
         run(directory, args.url, args.address, args.transport, args.serial)
@@ -175,6 +180,9 @@ def main():
             db.execute("SELECT 1")
         if ("character", "clawd") not in Themes(directory / "packs").packs or not (WEB / "connections.js").is_file():
             raise RuntimeError("Missing desktop resources")
+        from agent_pets_habitat.web_setup import ASSETS, verify_bundle
+        if ASSETS.is_dir():
+            verify_bundle()
         from agent_pets_habitat.companion import FIRMWARE, firmware_payload
         if FIRMWARE.is_dir():
             firmware_payload()
