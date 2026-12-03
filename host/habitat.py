@@ -145,8 +145,8 @@ def main():
         else:
             mac_preflight.command(args.action)
     elif args.command == "web-setup":
-        from agent_pets_habitat.web_setup import serve
-        serve(args.port)
+        from agent_pets_habitat.web_setup import serve as serve_web_setup
+        serve_web_setup(args.port)
     elif args.command == "bluetooth-display":
         from agent_pets_habitat.device_display import run
         run(directory, args.url, args.address, args.transport, args.serial)
