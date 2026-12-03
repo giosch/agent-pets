@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 
 def main(package):
@@ -37,6 +38,11 @@ def main(package):
         run(stable,"launch","--background")
         connection=home/"state/connection.json"
         assert connection.exists()
+        details=json.loads(connection.read_text())
+        with urllib.request.urlopen(f'http://127.0.0.1:{details["port"]}/v1/connections',timeout=5) as response:
+            status=json.load(response)
+        firmware=app/"Contents/Frameworks/agent_pets_habitat/firmware/release.json"
+        assert status["device"]["available_firmware"]==json.loads(firmware.read_text())["version"]
         token="a"*32
         checked=subprocess.run([str(stable),"hook","claude"],input=json.dumps({"habitat_check":token}).encode(),
                                capture_output=True,env=env,check=True,timeout=10)

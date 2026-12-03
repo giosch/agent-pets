@@ -67,6 +67,33 @@ def test_cancel_aborts_without_finish(tmp_path):
     assert link.records[-1]['type']=='fw_abort'
 
 
+@pytest.mark.parametrize('failure',[TimeoutError('ACK lost'),OSError('USB re-enumerated')])
+def test_disconnect_after_finish_is_reconciled_without_abort(tmp_path,failure):
+    manifest,data=payload(tmp_path)
+    class Rebooting(Link):
+        def command(self,record,event,**kwargs):
+            if event=='fw_finish':
+                self.records.append(record)
+                raise failure
+            return super().command(record,event,**kwargs)
+    link=Rebooting()
+    transfer_firmware(link,manifest,data,threading.Event(),lambda p:None)
+    assert link.records[-1]['type']=='fw_finish'
+
+
+def test_explicit_finish_rejection_remains_a_failure(tmp_path):
+    manifest,data=payload(tmp_path)
+    class Rejected(Link):
+        def command(self,record,event,**kwargs):
+            if event=='fw_finish':
+                raise ValueError('checksum failed')
+            return super().command(record,event,**kwargs)
+    link=Rejected()
+    with pytest.raises(ValueError,match='checksum'):
+        transfer_firmware(link,manifest,data,threading.Event(),lambda p:None)
+    assert link.records[-1]['type']=='fw_abort'
+
+
 def test_wrong_layout_rejected_before_begin(tmp_path):
     manifest,data=payload(tmp_path);link=Link();manifest['layout']='other'
     with pytest.raises(ValueError,match='layout'):

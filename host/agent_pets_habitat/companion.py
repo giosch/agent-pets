@@ -116,7 +116,7 @@ def transfer_firmware(link, manifest, data, stop, progress):
                         raise
             progress(round(100 * (offset + len(chunk)) / len(data)))
         # A lost final ACK is resolved by identifying the rebooted display.
-        with suppress(TimeoutError):
+        with suppress(TimeoutError, OSError):
             link.command({"type": "fw_finish", "transfer": transfer}, "fw_finish")
     except BaseException:
         if started:

@@ -121,8 +121,21 @@ el("login").onchange = async () => {
   catch(e) { el("feedback").textContent = e.message; await refresh(); }
 };
 el("finish").onclick = async () => {
-  try { if (key && !setupComplete) await action("finish"); location.assign("/"); }
+  try {
+    if (key && !setupComplete) {
+      el("finish").disabled = true;
+      await action("finish");
+      el("feedback").textContent = "Saving setup on your pet…";
+      for (let attempt = 0; attempt < 30 && !setupComplete; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await refresh();
+      }
+      if (!setupComplete) throw Error("Setup was not saved. Check the display connection and retry.");
+    }
+    location.assign("/");
+  }
   catch (error) { el("feedback").textContent = error.message; }
+  finally { el("finish").disabled = !key; }
 };
 el("stop").onclick = async () => {
   try { await action("stop"); stopped = true; el("status").textContent = "Host stopped. Open Agent Pets to start it again."; }
