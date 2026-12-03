@@ -135,7 +135,7 @@ def _setup(expected_hash=None,*,no_open=False):
         epoch=demand.login_epoch(require_graphics=True)
         settings={**previous,'marker':demand.MARKER,'enabled':True,'paused':previous.get('paused',False),'activation':'ready',
             'generation':generation,'directory':str(directory),'launcher':str(launcher),'runner':str(root/'demand-runner'),
-            'version':version,'previous_version':previous.get('version'),'epoch':epoch,
+            'version':version,'previous_version':previous.get('previous_version') if previous.get('version')==version else previous.get('version'),'epoch':epoch,
             'hold_epoch':epoch,'hold_until':demand.awake_time()+900,'hold_kind':'onboarding',
             'plist':str(root/('activation.'+generation+'.plist')),
             'hook_paths':{s:str(config_path(s)) for s in ('claude','codex')}}
@@ -158,7 +158,7 @@ def _setup(expected_hash=None,*,no_open=False):
         for source in selected:
             if source_directory!=directory:configure(source,source_directory,remove=True)
             configure(source,directory)
-        if not demand.activate(directory,settings):raise RuntimeError('Could not register the installed companion')
+        if not settings['paused'] and not demand.activate(directory,settings,blocking=True):raise RuntimeError('Could not register the installed companion')
         info=verified_worker(directory,settings) if not settings['paused'] else None
         if not no_open and info:
             subprocess.run(['/usr/bin/open','-b','com.google.Chrome',
@@ -207,7 +207,7 @@ def _command(action):
             if settings.get('paused'):
                 demand.stop_ingress(directory,paused=True)
             elif updated:
-                if not demand.activate(directory,updated):raise RuntimeError('Could not register the previous release')
+                if not demand.activate(directory,updated,blocking=True):raise RuntimeError('Could not register the previous release')
                 verified_worker(directory,updated)
         except BaseException:
             recover(directory,root)
@@ -247,7 +247,7 @@ def _command(action):
                 demand.atomic(directory/'demand.json',updated)
                 demand.create_demand(directory,updated)
         else:updated=demand.rotate(directory,settings['generation'],allow_paused=action=='resume')
-        if not updated or not demand.activate(directory,updated):raise RuntimeError('Could not activate Agent Pets; retry the command')
+        if not updated or not demand.activate(directory,updated,blocking=True):raise RuntimeError('Could not activate Agent Pets; retry the command')
         if action=='settings':pre.open_page(directory)
         return
     raise ValueError('Unknown gift command')

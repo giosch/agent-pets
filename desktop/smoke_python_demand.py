@@ -105,6 +105,12 @@ try:
     current=demand.config(directory);gift.verified_worker(directory,current)
     wait(lambda:not pending(directory))
     report['explicit_repair_replays_backlog']=True
+except BaseException:
+    print('Completed native checks:',json.dumps(report))
+    print('Activation diagnostic:',json.dumps(demand.read(directory/'activation-error.json')))
+    print('Current generation:',json.dumps({k:v for k,v in demand.config(directory).items() if k in {'version','generation','activation','enabled','paused'}}))
+    print((directory/'host.log').read_text(errors='replace')[-10000:] if (directory/'host.log').exists() else 'No host log')
+    raise
 finally:
     try:gift.command('uninstall')
     except Exception:

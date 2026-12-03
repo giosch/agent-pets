@@ -19,7 +19,7 @@ def install_world(tmp_path,monkeypatch):
     monkeypatch.setattr(pre,'stop_worker',lambda _:None)
     monkeypatch.setattr(pre,'register',lambda _:None)
     monkeypatch.setattr(pre,'wake',lambda _:None)
-    monkeypatch.setattr(demand,'activate',lambda *_:True)
+    monkeypatch.setattr(demand,'activate',lambda *_,**__:True)
     monkeypatch.setattr(demand,'login_epoch',lambda **_:'login')
     monkeypatch.setattr(demand,'bootout',lambda *_,**__:None)
     monkeypatch.setenv('CODEX_HOME',str(tmp_path/'codex'))
@@ -82,6 +82,9 @@ def test_upgrade_failure_restores_runtime_pointer_and_paused_upgrade_stays_pause
     result=gift.setup(no_open=True)
     assert result['paused'] is True
     assert not list((state/'wake').glob('*/run'))
+    with patch.object(demand,'activate',side_effect=AssertionError('paused setup must not activate')):
+        again=gift.setup(no_open=True)
+    assert again['previous_version']=='0.2.0a3'
 
 
 def test_interrupted_switch_journal_is_recovered_before_next_maintenance(install_world,monkeypatch):
@@ -107,3 +110,19 @@ def test_interrupted_switch_journal_is_recovered_before_next_maintenance(install
     assert demand.config(state)['paused']
     assert not list((state/'wake').glob('*/run'))
     assert not (state/'transaction.json').exists()
+
+
+def test_recovery_keeps_new_hook_events_during_bootout(install_world,monkeypatch):
+    from agent_pets_habitat.gift_transaction import begin,recover
+    from agent_pets_habitat.adapters import Signal
+    from agent_pets_habitat.inbox import pending
+    root,state,legacy=install_world
+    root.mkdir();state.mkdir()
+    settings={'marker':demand.MARKER,'enabled':True,'paused':False,'activation':'ready','generation':'a'*32,
+        'version':'0.2.0a3','directory':str(state),'launcher':str(root/'agent-pets'),'runner':str(root/'demand-runner')}
+    demand.atomic(state/'demand.json',settings)
+    files=('agent-pets','current-release','demand-runner','demand-startup')
+    begin(state,root,previous=settings,old_pre={},source=state,selected=[],originals={},paths={},backup={name:None for name in files})
+    monkeypatch.setattr(demand,'bootout',lambda *_,**__:demand.enqueue_signal(state,Signal('codex','arrived','prompt')))
+    assert recover(state,root)
+    assert pending(state) and demand.marker(state,demand.config(state)).exists()

@@ -104,13 +104,18 @@ def activation_gate(directory,blocking=True):
         finally:fcntl.flock(handle,fcntl.LOCK_UN)
 
 
-def activate(directory,settings):
+def activate(directory,settings,*,blocking=False):
     try:
-        with activation_gate(directory,blocking=False):
+        with activation_gate(directory,blocking=blocking):
             latest=config(directory)
             if (latest.get('generation')!=settings['generation'] or not latest.get('enabled') or
                     latest.get('paused') or latest.get('activation')!='ready'):return False
-            register(directory,latest)
+            until=time.monotonic()+(5 if blocking else 0)
+            while True:
+                try:register(directory,latest);break
+                except (RuntimeError,subprocess.SubprocessError):
+                    if time.monotonic()>=until:raise
+                    time.sleep(.1)
             with gate(directory):
                 latest=config(directory)
                 if latest.get('generation')==settings['generation']:
@@ -195,11 +200,25 @@ def bootout(settings,timeout=2):
 
 def _bootout(settings,timeout=2):
     target=f'gui/{os.getuid()}/{LABEL}'
+    until=time.monotonic()+timeout
     current=subprocess.run(['/bin/launchctl','print',target],capture_output=True,text=True,timeout=timeout)
     if current.returncode:return
     if settings['runner'] not in current.stdout:
         raise RuntimeError('A different job owns the Agent Pets label')
     subprocess.run(['/bin/launchctl','bootout',target],capture_output=True,text=True,timeout=timeout,check=True)
+    import fcntl
+    while True:
+        remaining=until-time.monotonic()
+        if remaining<=0:raise TimeoutError('The previous launchd generation is still stopping')
+        stopped=subprocess.run(['/bin/launchctl','print',target],capture_output=True,text=True,timeout=remaining)
+        if stopped.returncode:
+            with (Path(settings['directory'])/'host.lock').open('a+b') as handle:
+                try:
+                    fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    fcntl.flock(handle,fcntl.LOCK_UN)
+                    return
+                except BlockingIOError:pass
+        time.sleep(min(.05,remaining))
 
 
 def rotate(directory,expected_generation,*,allow_paused=False,nonblocking=False):

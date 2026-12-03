@@ -55,7 +55,14 @@ def recover(directory,root):
         raise RuntimeError('Unrecognized installation transaction; it was preserved')
     current=demand.config(directory)
     if current.get('marker')==demand.MARKER and current.get('generation'):
-        demand.stop_ingress(directory,paused=True)
+        with demand.gate(directory):
+            latest=demand.config(directory)
+            latest['activation']='quiescing'
+            demand.atomic(directory/'demand.json',latest)
+            token=demand.marker(directory,latest)
+            if token.exists():
+                (directory/'backlog').mkdir(exist_ok=True,mode=0o700)
+                os.replace(token,directory/'backlog'/latest['generation'])
         if current.get('runner') and current.get('directory'):demand.bootout(current,timeout=10)
     with demand.gate(directory):
         for path in (directory/'wake').glob('*/run'):
@@ -80,7 +87,7 @@ def recover(directory,root):
         with demand.gate(directory):
             demand.marker(directory,previous).parent.mkdir(parents=True,exist_ok=True,mode=0o700)
             if value.get('had_wake') or pending(directory):demand.create_demand(directory,previous)
-        if not demand.activate(directory,previous):raise RuntimeError('Previous runtime restored; registration needs retry')
+        if not demand.activate(directory,previous,blocking=True):raise RuntimeError('Previous runtime restored; registration needs retry')
     if not installed and value.get('old_pre'):
         old=value['old_pre'];pre.atomic(pre.profile()/'mac-preflight.json',old)
         if pre.accepted(old,time.time()):pre.register(old);pre.wake(pre.profile())
