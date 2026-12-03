@@ -60,7 +60,6 @@ jobs:
           test "$(uname -m)" = arm64
           wheel=$(python -c 'from pathlib import Path; print(next(Path("candidate").glob("*.whl")).resolve().as_uri())')
           uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
-          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_hid_lifecycle.py
           "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_preflight.py
           "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
           cp preflight-ci.json candidate/
@@ -93,7 +92,6 @@ jobs:
         run: |
           wheel=$(python -c 'from pathlib import Path; print(next(Path("candidate").glob("*.whl")).resolve().as_uri())')
           uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
-          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_hid_lifecycle.py
           "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_demand.py
       - uses: actions/upload-artifact@v4
         if: always()

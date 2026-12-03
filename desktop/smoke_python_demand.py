@@ -48,6 +48,11 @@ try:
     info=gift.verified_worker(directory,settings)
     runtime=demand.read(directory/'runtime.json')
     report.update(installed_python=runtime['python'],gui_epoch=runtime['epoch'],launchd_pid_verified=True)
+    # Use the actual installed runtime, whose native libraries are pinned. The
+    # bootstrap tool environment deliberately has no Bluetooth dependencies.
+    subprocess.run([runtime['python'],str(Path(__file__).with_name('smoke_hid_lifecycle.py'))],check=True,timeout=140)
+    assert json.loads(Path('hid-lifecycle-ci.json').read_text())['natural_exit_after_executor_teardown']
+    report['hid_natural_exit_after_executor_teardown']=True
     group=subprocess.run(['/bin/ps','-p',str(info['pid']),'-o','pgid='],capture_output=True,text=True,check=True).stdout.strip()
     assert group==str(info['pid']),'Startup watchdog must be confined to its own job group'
     import urllib.request
