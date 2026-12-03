@@ -168,8 +168,10 @@ class Session:
 class Habitat:
     """Serialize state commits, snapshot subscriptions and publication under one lock."""
 
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, *, lifetime=None):
         self.path = path
+        self.lifetime = lifetime
+        self.liveness = {}
         self.lock = Lock()
         self.listeners: dict[Queue, bool] = {}
         self.feed = deque(maxlen=200)
@@ -180,6 +182,7 @@ class Habitat:
         self.next_order = 0
         self.checkpoint = ("", 0)
         self.last_events = {}
+        data = {}
         if path and path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
             if data["version"] != VERSION:
@@ -191,10 +194,57 @@ class Habitat:
             self.transient_forks = data.get("transient_forks", [])
             self.checkpoint = tuple(data.get("checkpoint", self.checkpoint))
             self.last_events = data.get("last_events", {})
+        if lifetime:
+            self.liveness = lifetime.load(data.get("liveness"), self.sessions)
+            self.reconcile_lifetimes()  # Before any subscriber or device sees prior-login state.
 
     def _snapshot(self) -> dict:
         return {"version": VERSION, "type": "snapshot", "sequence": self.sequence,
-                "sessions": [s.public() for s in self.sessions.values()]}
+                "sessions": [s.public() for s in self.sessions.values()
+                             if not self.lifetime or self.lifetime.visible(self.liveness,s.id)]}
+
+    def _record(self, sessions, closed, sequence, next_order, transient_forks, checkpoint, last_events, liveness):
+        data={"version":VERSION,"sequence":sequence,"next_order":next_order,"closed":closed,
+              "transient_forks":transient_forks,"sessions":[asdict(s) for s in sessions.values()],
+              "checkpoint":checkpoint,"last_events":last_events}
+        if self.lifetime:data["liveness"]=liveness
+        if self.path:write_json_atomic(self.path,data)
+
+    def _broadcast(self,frame,entry=None):
+        for queue,include_feed in self.listeners.items():
+            if frame is None and not include_feed:continue
+            data=frame or dict(type="observation",version=VERSION,sequence=self.sequence)
+            try:
+                queue.put_nowait(dict(data,observation=entry) if include_feed and entry else data)
+            except Full:
+                while True:
+                    try:queue.get_nowait()
+                    except Empty:break
+                snapshot=self._snapshot()
+                if include_feed:snapshot["feed"]=list(self.feed)
+                queue.put_nowait(snapshot)
+
+    def reconcile_lifetimes(self,force=True):
+        if not self.lifetime:return
+        self.prepare_owners(force=force)
+        with self.lock:
+            evidence,gone=self.lifetime.advance(self.sessions,self.liveness)
+            visible={s for s in self.sessions if self.lifetime.visible(self.liveness,s)}
+            next_visible={s for s in self.sessions if s not in gone and self.lifetime.visible(evidence,s)}
+            if evidence==self.liveness and not gone:return
+            sessions={sid:s for sid,s in self.sessions.items() if sid not in gone}
+            closed=(self.closed+sorted(gone))[-512:]
+            sequence=self.sequence+int(visible!=next_visible)
+            self._record(sessions,closed,sequence,self.next_order,self.transient_forks,self.checkpoint,self.last_events,evidence)
+            self.sessions,self.closed,self.sequence,self.liveness=sessions,closed,sequence,evidence
+            if visible!=next_visible:self._broadcast(self._snapshot())
+
+    def prepare_owners(self,signal=None,force=False):
+        if not self.lifetime:return
+        with self.lock:
+            owners={(e.get('pid',0),e.get('start','')) for e in self.liveness.get('sessions',{}).values()}
+        if signal:owners.add((signal.owner_pid,signal.owner_start))
+        self.lifetime.prepare(owners,force=force)  # OS probes never hold the state-write lock.
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -263,6 +313,9 @@ class Habitat:
         return sessions, closed, next_order, message
 
     def reconcile_owners(self):
+        if self.lifetime:
+            self.reconcile_lifetimes()
+            return
         from .presence import owner_exited
         with self.lock:
             tracked = [(s.id.split(":", 1)[1], s.owner_pid, s.owner_start)
@@ -271,35 +324,48 @@ class Habitat:
             if owner_exited(pid, start):
                 self.apply(Signal("claude", session_id, "owner_exit", owner_pid=pid, owner_start=start))
 
-    def apply(self, signal: Signal, checkpoint=None, observed=None) -> None:
+    def apply(self, signal: Signal, checkpoint=None, observed=None, ingress=None) -> None:
+        self.prepare_owners(signal)
         with self.lock:
             if checkpoint and self.checkpoint[0] == checkpoint[0] and self.checkpoint[1] >= checkpoint[1]:
                 return
             sid = f"{signal.source}:{signal.session}"
             old = self.sessions.get(sid)
+            stale=(self.lifetime and ingress and ingress.get('epoch')!=self.lifetime.epoch and
+                   self.liveness.get('sessions',{}).get(sid,{}).get('seen'))
             transient_forks = self.transient_forks.copy()
-            if signal.transient_fork:
+            if not stale and signal.transient_fork:
                 if sid not in transient_forks:
                     transient_forks = (transient_forks + [sid])[-512:]
-            elif signal.kind in {"open", "fork"} and sid in transient_forks:
+            elif not stale and signal.kind in {"open", "fork"} and sid in transient_forks:
                 # A later real resume/fork may make the same ID a visible chat.
                 transient_forks.remove(sid)
-            if sid in transient_forks:
+            if stale:
+                change=None
+            elif sid in transient_forks:
                 change = self._transition(Signal(signal.source, signal.session, "dismissed")) if old else None
             else:
                 change = None if signal.kind == "observe" else self._transition(signal, observed)
             sessions, closed, next_order, message = change or (self.sessions, self.closed, self.next_order, None)
+            evidence=self.liveness
+            full_snapshot=False
+            if self.lifetime:
+                evidence,gone=self.lifetime.advance(sessions,self.liveness,signal,ingress)
+                sessions={sid:s for sid,s in sessions.items() if sid not in gone}
+                closed=(closed+sorted(gone))[-512:]
+                before_visible={sid for sid in self.sessions if self.lifetime.visible(self.liveness,sid)}
+                after_visible={sid for sid in sessions if self.lifetime.visible(evidence,sid)}
+                if before_visible!=after_visible or gone:
+                    full_snapshot=True
+                    message={"type":"snapshot"}
+                elif not self.lifetime.visible(evidence,sid):
+                    message=None  # Preserve parked state without replaying invisible reactions.
             sequence = self.sequence + int(message is not None)
             last_events = self.last_events.copy()
             if observed is not None:
                 last_events[signal.source] = {"time": observed, "kind": signal.kind}
-            if self.path and (change or observed is not None or transient_forks != self.transient_forks):
-                write_json_atomic(self.path, {
-                    "version": VERSION, "sequence": sequence, "next_order": next_order,
-                    "closed": closed, "transient_forks": transient_forks,
-                    "sessions": [asdict(s) for s in sessions.values()],
-                    "checkpoint": checkpoint or self.checkpoint, "last_events": last_events,
-                })
+            if change or observed is not None or transient_forks != self.transient_forks or evidence!=self.liveness:
+                self._record(sessions,closed,sequence,next_order,transient_forks,checkpoint or self.checkpoint,last_events,evidence)
             self.checkpoint = checkpoint or self.checkpoint
             self.last_events = last_events
             self.sessions = sessions
@@ -307,6 +373,7 @@ class Habitat:
             self.transient_forks = transient_forks
             self.next_order = next_order
             self.sequence = sequence
+            self.liveness = evidence
             current = sessions.get(sid)
             entry = {"time": observed if observed is not None else time.time(),
                      "source": signal.source, "event": signal.event, "kind": signal.kind,
@@ -315,20 +382,5 @@ class Habitat:
                      "before": old.public() if old else None, "after": current.public() if current else None,
                      "moment": message.get("moment") if message else None}
             self.feed.append(entry)
-            frame = dict(message or {"type": "observation"}, version=VERSION, sequence=sequence)
-            for queue, include_feed in self.listeners.items():
-                if message is None and not include_feed:
-                    continue
-                try:
-                    queue.put_nowait(dict(frame, observation=entry) if include_feed else frame)
-                except Full:
-                    # A slow endpoint can recover current truth without playing stale reactions.
-                    while True:
-                        try:
-                            queue.get_nowait()
-                        except Empty:
-                            break
-                    snapshot = self._snapshot()
-                    if include_feed:
-                        snapshot["feed"] = list(self.feed)
-                    queue.put_nowait(snapshot)
+            frame=self._snapshot() if full_snapshot else dict(message,version=VERSION,sequence=sequence) if message else None
+            self._broadcast(frame,entry)

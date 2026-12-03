@@ -35,6 +35,8 @@ class HabitatServer(ThreadingHTTPServer):
         self.directory = directory
         self.inbox_lock = threading.Lock()
         self.next_drain = 0
+        self.accept_drains = True
+        self.intentional_shutdown = False
         from .execution_presence import ExecutionPresence
         self.execution_presence = ExecutionPresence()
         super().__init__(("127.0.0.1", port), Handler)
@@ -43,9 +45,15 @@ class HabitatServer(ThreadingHTTPServer):
         if self.directory is not None and not self.demo:
             from .inbox import drain
             with self.inbox_lock:
+                if not self.accept_drains:return
                 drain(self.directory, self.habitat)
+                if (self.directory / "mac-preflight.json").is_file() and not (self.directory / "demand.json").is_file():
+                    from .mac_preflight import record_events
+                    with self.habitat.lock:
+                        record_events(self.directory, self.habitat.last_events)
 
     def service_actions(self):
+        if getattr(self,'background_ingress',False):return
         if time.monotonic() >= self.next_drain:
             self.next_drain = time.monotonic() + 3
             try:
@@ -104,7 +112,11 @@ class Handler(BaseHTTPRequestHandler):
             with host.habitat.lock:
                 count = len(host.habitat.listeners)
                 last = dict(host.habitat.last_events)
-            data = {"displays": count, "login": login(host.directory), "version": installed_version(),
+            on_demand = (host.directory / "demand.json").is_file()
+            preflight = (host.directory / "mac-preflight.json").is_file() and not on_demand
+            data = {"displays": count, "login": False if preflight or on_demand else login(host.directory),
+                    "on_demand":on_demand,
+                    "preflight": preflight, "version": installed_version(),
                     "setup_complete": (host.directory / "setup-complete").exists(),
                     "device": host.companion.snapshot() if hasattr(host, "companion") else {},
                     "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
@@ -168,6 +180,22 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request")
             data = json.loads(self.rfile.read(length))
             action, source = data["action"], data.get("source")
+            if (host.directory/"demand.json").is_file():
+                if action in {"login","updates","uninstall","device-update"}:
+                    raise ValueError("Use the Python gift commands for maintenance; display updates use pets.giosch.com")
+                if action=="stop":
+                    from .demand import stop_ingress
+                    stop_ingress(host.directory,paused=True)
+            if (host.directory / "mac-preflight.json").is_file() and not (host.directory / "demand.json").is_file():
+                if action not in {"install", "remove", "probe", "trust", "device-pair", "device-find", "stop"}:
+                    raise ValueError("This action is disabled in the bounded Mac preflight")
+                if action == "stop":
+                    from .mac_preflight import atomic, gate, read
+                    with gate(host.directory):
+                        config = read(host.directory / "mac-preflight.json", {})
+                        config["enabled"] = False
+                        config["registering"] = False
+                        atomic(host.directory / "mac-preflight.json", config)
             with host.settings_lock:
                 result = {}
                 if action in {"install", "remove", "probe"} and source in {"claude", "codex"}:
@@ -186,12 +214,23 @@ class Handler(BaseHTTPRequestHandler):
                 elif action in {"device-update", "device-pair", "device-find"}:
                     host.companion.request({"device-update":"update", "device-pair":"pair", "device-find":"find"}[action])
                 elif action == "finish":
+                    if (host.directory/"demand.json").is_file():
+                        from .demand import config,atomic,gate
+                        device=host.companion.snapshot()
+                        if device.get("state")!="connected" or not host.companion.saved.get("unit"):
+                            raise ValueError("Finish Web setup and verify your pet's connection first")
+                        with gate(host.directory):
+                            settings=config(host.directory);settings['hold_until']=0
+                            atomic(host.directory/"demand.json",settings)
+                        (host.directory/"setup-complete").touch()
+                        self._send(b"{}","application/json");return
                     from .companion import FIRMWARE
                     if hasattr(host, "companion") and (host.companion.saved.get("unit") or FIRMWARE.exists()):
                         host.companion.request("finish")
                     else:
                         (host.directory / "setup-complete").touch()
                 elif action == "stop":
+                    host.intentional_shutdown=True
                     self._send(b"{}", "application/json")
                     host.shutdown()
                     return
@@ -218,6 +257,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(b'{"app":"agent-pets"}', "application/json")
             return
         if self.path == "/internal/stop":
+            self.server.intentional_shutdown=True
+            if self.server.directory and (self.server.directory/"demand.json").is_file():
+                from .demand import config,stop_ingress
+                if config(self.server.directory).get("activation")=="ready":stop_ingress(self.server.directory,paused=True)
             self._send(b"", "application/json", 204)
             self.server.shutdown()
             return
@@ -238,7 +281,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            self.server.habitat.apply(signal)
+            if self.server.directory and (self.server.directory/"demand.json").is_file():
+                from .demand import enqueue_signal
+                enqueue_signal(self.server.directory,signal)
+            else:self.server.habitat.apply(signal)
         except OSError:
             self.send_error(503, "Could not persist session")
             return

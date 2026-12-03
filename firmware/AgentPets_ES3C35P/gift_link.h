@@ -6,6 +6,8 @@ bool giftCommand(const cJSON* root);
 bool giftFinish();
 bool giftBusy();
 bool giftWelcome();
+bool giftWebSetup();
+bool giftTransitioning();
 bool giftRearm();
 const char* giftUnit();
 bool giftBootHealthy();

@@ -72,7 +72,12 @@ def _our_hook(handler, source):
 
 
 def expected_handler(source, state_dir):
-    argv = [*launch_command(), "--state-dir", str(state_dir), "hook", source]
+    demand = state_dir / "demand.json"
+    if demand.is_file():
+        settings=json.loads(demand.read_text(encoding="utf-8"))
+        launch=[settings["launcher"]]
+    else:launch=launch_command()
+    argv = [*launch, "--state-dir", str(state_dir), "hook", source]
     handler = {"type": "command", "statusMessage": STATUS, "timeout": 3}
     if source == "claude":
         handler.update(command=argv[0], args=argv[1:])
@@ -81,6 +86,18 @@ def expected_handler(source, state_dir):
         if os.name == "nt":
             handler["commandWindows"] = _windows_command(argv)
     return handler
+
+
+def owned_hook(handler, source, state_dir):
+    if not _our_hook(handler, source):
+        return False
+    if not any((state_dir/name).is_file() for name in ("mac-preflight.json","demand.json","gift-setup.json")):
+        return True
+    try:
+        args = handler.get("args") if source == "claude" else shlex.split(handler.get("command", ""))
+        return str(state_dir) in (args or [])
+    except (ValueError, TypeError):
+        return False
 
 
 def configure(source: str, state_dir: Path, *, remove: bool = False, path: Path | None = None):
@@ -103,7 +120,7 @@ def configure(source: str, state_dir: Path, *, remove: bool = False, path: Path 
             if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
                 kept.append(group)
                 continue
-            others = [h for h in group["hooks"] if not _our_hook(h, source)]
+            others = [h for h in group["hooks"] if not owned_hook(h, source, state_dir)]
             if others == group["hooks"]:
                 kept.append(group)
             elif others:
@@ -146,7 +163,16 @@ def forward(source: str, state_dir: Path, stream) -> None:
                 from .presence import claude_owner, codex_owner
                 pid, start = claude_owner() if source == "claude" else codex_owner()
                 signal = replace(signal, owner_pid=pid, owner_start=start)
-            enqueue(state_dir, signal)
+            if (state_dir / "demand.json").is_file():
+                from .demand import enqueue_signal
+                if not enqueue_signal(state_dir,signal):return
+                return  # Durable inbox + launchd demand is sufficient; never wait for replay.
+            elif (state_dir / "mac-preflight.json").is_file():
+                from .mac_preflight import enqueue_signal
+                if not enqueue_signal(state_dir, signal):
+                    return
+            else:
+                enqueue(state_dir, signal)
             if not info:
                 return
         connection = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=0.8)

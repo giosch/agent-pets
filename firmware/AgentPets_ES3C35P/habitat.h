@@ -30,3 +30,5 @@ void habitatPowerMenu(bool visible = true);
 
 bool habitatHealthy();
 void habitatGiftChanged();
+cJSON* habitatWebSettings();
+bool habitatWebSetting(const cJSON* root);

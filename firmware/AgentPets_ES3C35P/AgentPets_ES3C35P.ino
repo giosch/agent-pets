@@ -42,7 +42,8 @@ void loop()
         record[recordSize] = '\0';
         cJSON* root = cJSON_Parse(record);
         if (giftCommand(root)) {}
-        else if (giftBusy()) {}
+        // Management owns every USB write, including legacy maker commands.
+        else if (giftBusy() || giftTransitioning() || giftWebSetup()) {}
         else if (strcmp(habitatString(root, "type"), "capture") == 0) habitatCapture();
         else if (strcmp(habitatString(root, "type"), "preview_mute") == 0) {
           const cJSON* enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");

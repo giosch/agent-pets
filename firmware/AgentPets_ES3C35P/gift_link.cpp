@@ -19,7 +19,7 @@ extern const GiftDescriptor giftDescriptor __attribute__((section(".rodata_custo
   {"APGIFT1", PET_BOARD, PET_LAYOUT, PET_VERSION};
 static Preferences prefs;
 static bool welcome = true, busy = false, usbHealthy = false, prefsHealthy = false;
-static char unit[17], transfer[33], expectedVersion[24];
+static char unit[17], usbSerial[24], transfer[33], expectedVersion[24];
 static uint32_t touched = 0, rebootAt = 0;
 static size_t accepted = 0, total = 0, lastOffset = 0, lastLength = 0;
 static uint8_t lastChunk[1024];
@@ -36,6 +36,14 @@ static void reply(const char* type, bool ok, const char* error = "", const char*
 static void abortTransfer() { if (busy) Update.abort(); busy=false; habitatGiftChanged(); }
 bool giftBusy() { return busy; }
 bool giftWelcome() { return welcome; }
+bool giftWebSetup() {
+#if !ARDUINO_USB_MODE
+  return welcome;
+#else
+  return false;
+#endif
+}
+bool giftTransitioning() { return rebootAt != 0; }
 const char* giftUnit() { return unit; }
 // Core's default confirms OTA before setup. Confirmation belongs to our self-test.
 extern "C" bool verifyRollbackLater() { return true; }
@@ -52,9 +60,14 @@ void giftBegin() {
   esp_task_wdt_add(nullptr);
   uint8_t mac[6]; esp_efuse_mac_get_default(mac);
   snprintf(unit,sizeof(unit),"%02X%02X%02X%02X%02X%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
-  prefsHealthy=prefs.begin("pet-setup",false); welcome=!prefs.getBool("complete",false);
+  prefsHealthy=prefs.begin("pet-setup",false);
+  // The old bool is an NVS U8 too. One write commits role and completion.
+  welcome=prefs.getUChar("complete",0)==0;
 #if !ARDUINO_USB_MODE
-  USB.productName("Agent Pets"); USB.manufacturerName("Agent Pets"); USB.serialNumber(unit);
+  // pyserial on Windows drops serials containing a hyphen. Keep this alphanumeric.
+  snprintf(usbSerial,sizeof(usbSerial),"%s%s",unit,welcome?"WEB":"");
+  USB.productName(welcome?"Agent Pets Web Setup":"Agent Pets");
+  USB.manufacturerName("Agent Pets"); USB.serialNumber(usbSerial);
   USB.webUSB(welcome); USB.webUSBURL(PET_SETUP_URL);
   PetSerial.setRxBufferSize(8192); PetSerial.begin(115200); usbHealthy=USB.begin();
 #else
@@ -63,13 +76,13 @@ void giftBegin() {
 }
 bool giftRearm() {
   if(busy || rebootAt) return false;
-  bool saved=prefs.putBool("complete",false)==1 && !prefs.getBool("complete",true);
+  bool saved=prefs.putUChar("complete",0)==1 && prefs.getUChar("complete",255)==0;
   if(saved) rebootAt=millis()+300;
   return saved;
 }
 bool giftFinish() {
-  if(busy) return false;
-  bool saved=prefs.putBool("complete",true)==1 && prefs.getBool("complete",false);
+  if(busy || rebootAt) return false;
+  bool saved=prefs.putUChar("complete",1)==1 && prefs.getUChar("complete",255)==1;
   if(saved && welcome) rebootAt=millis()+300;
   return saved;
 }
@@ -80,17 +93,31 @@ void giftTick() {
 }
 bool giftCommand(const cJSON* r) {
   const char* type=text(r,"type");
+  const char* request=text(r,"request_id");
+  if(strlen(request)>32 || strspn(request,"0123456789abcdefABCDEF")!=strlen(request)) request="";
   if(!strcmp(type,"device_info")) {
-    PetSerial.printf("{\"event\":\"device_info\",\"board\":\"%s\",\"layout\":\"%s\",\"unit\":\"%s\",\"firmware\":\"%s\",\"build\":\"%s\",\"protocol\":1,\"update\":1,\"welcome\":%s}\n",PET_BOARD,PET_LAYOUT,unit,PET_VERSION,PET_BUILD,welcome?"true":"false");
+    PetSerial.printf("{\"event\":\"device_info\",\"request_id\":\"%s\",\"board\":\"%s\",\"layout\":\"%s\",\"unit\":\"%s\",\"firmware\":\"%s\",\"build\":\"%s\",\"protocol\":1,\"update\":1,\"welcome\":%s,\"usb_role\":\"%s\",\"updating\":%s,\"reboot_pending\":%s,\"slot\":\"%s\",\"capabilities\":{\"web_setup\":%d,\"settings\":1,\"intentional_rest\":1}}\n",request,PET_BOARD,PET_LAYOUT,unit,PET_VERSION,PET_BUILD,welcome?"true":"false",giftWebSetup()?"web":"live",busy?"true":"false",rebootAt?"true":"false",esp_ota_get_running_partition()->label,giftWebSetup()?1:!ARDUINO_USB_MODE);
+    return true;
+  }
+  if(!strcmp(type,"settings_get") || !strcmp(type,"settings_set")) {
+    bool ok=giftWebSetup() && !busy && !rebootAt;
+    if(ok && !strcmp(type,"settings_set")) ok=habitatWebSetting(r);
+    cJSON* result=habitatWebSettings();
+    cJSON_AddStringToObject(result,"event",type); cJSON_AddStringToObject(result,"request_id",request);
+    cJSON_AddBoolToObject(result,"ok",ok);
+    cJSON_AddStringToObject(result,"error",ok?"":"Open Web setup, finish any update, and use one valid setting");
+    char* encoded=cJSON_PrintUnformatted(result); PetSerial.println(encoded); cJSON_free(encoded); cJSON_Delete(result);
     return true;
   }
   if(!strcmp(type,"setup_complete")) {
-    if(busy) { reply(type,false,"Update in progress"); return true; }
     bool saved=giftFinish();
-    reply(type,saved,saved?"":"Could not save setup"); return true;
+    reply(type,saved,saved?"":"Finish any update and wait for restart",request); return true;
   }
-  if(!strcmp(type,"setup_rearm")) { bool saved=giftRearm(); reply(type,saved,saved?"":"Finish any update and retry setup"); return true; }
+  if(!strcmp(type,"setup_rearm")) { bool saved=!giftWebSetup() && giftRearm(); reply(type,saved,saved?"":"Already in Web setup, updating or restarting",request); return true; }
   if(strncmp(type,"fw_",3)) return false;
+#if !ARDUINO_USB_MODE
+  if(!giftWebSetup()) { reply(type,false,"Open Web setup before updating",text(r,"transfer")); return true; }
+#endif
   if(!strcmp(type,"fw_begin")) {
     auto size=cJSON_GetObjectItemCaseSensitive(r,"size"); const char* id=text(r,"transfer"), *sha=text(r,"sha256");
     auto target=esp_ota_get_next_update_partition(nullptr);

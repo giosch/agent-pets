@@ -12,7 +12,7 @@ import threading
 import time
 
 from agent_pets_daemon.session_store import write_json_atomic
-from .serial_display import DisplayState, DisplayUpdates, is_software_cdc
+from .serial_display import DisplayState, DisplayUpdates, is_software_cdc, is_web_setup_port, port_unit
 
 BOARD = "es3c35p"
 SERIAL_UUID = "00002a25-0000-1000-8000-00805f9b34fb"
@@ -143,6 +143,8 @@ class Companion:
         self.wireless_until = 0
         self.loop = self.task = None
         self.allow_probe = False
+        self.web_setup_present = False
+        self.intentional_rest = False
 
     def snapshot(self):
         with self.lock:
@@ -151,7 +153,8 @@ class Companion:
             manifest, _ = firmware_payload()
             result["available_firmware"] = manifest["version"]
             different = result.get("firmware") != manifest["version"] or result.get("build") != manifest.get("build")
-            result["can_update"] = result.get("transport") == "USB" and different and result["state"] == "connected"
+            result["can_update"] = (result.get("transport") == "USB" and different and result["state"] == "connected"
+                                    and result.get("capabilities", {}).get("web_setup") != 1)
         except (OSError, ValueError, KeyError):
             result["can_update"] = False
         return result
@@ -169,7 +172,8 @@ class Companion:
         self.thread = threading.Thread(target=worker, name="pet-connection", daemon=True)
         self.thread.start()
 
-    def close(self):
+    def close(self, *, intentional=False):
+        self.intentional_rest = intentional
         self.stop_event.set()
         if self.loop and self.task and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.task.cancel)
@@ -187,6 +191,8 @@ class Companion:
             raise ValueError("Wait for the display update to finish")
         if action in {"update", "pair"} and state.get("transport") != "USB":
             raise ValueError("Connect your pet with a USB data cable first")
+        if action == "update" and state.get("capabilities", {}).get("web_setup") == 1:
+            raise ValueError("On your pet, open Settings → Web setup, then update at pets.giosch.com")
         if action == "finish" and state["state"] != "connected":
             raise ValueError("Connect your pet before finishing setup")
         self.actions.put(action)
@@ -195,10 +201,17 @@ class Companion:
         from serial.tools.list_ports import comports
         approved = self.allow_probe
         self.allow_probe = False
-        candidates = [p for p in comports() if p.vid == 0x303A and
-                      ((p.product or "").startswith("Agent Pets") or
-                       (self.saved.get("unit") and (p.serial_number or "").replace(":", "").upper() == self.saved["unit"]) or
-                       (approved and p.pid == 0x1001))]
+        ports = list(comports())
+        unit = self.saved.get("unit")
+        self.web_setup_present = any(is_web_setup_port(p) and (not unit or port_unit(p) == unit)
+                                     for p in ports)
+        candidates = [p for p in ports if p.vid == 0x303A and not is_web_setup_port(p) and
+                      not (unit and port_unit(p) and port_unit(p) != unit) and
+                      ((p.product or "").strip() == "Agent Pets" or
+                       (unit and port_unit(p) == unit) or
+                       (approved and getattr(p, "pid", None) == 0x1001 and port_unit(p)))]
+        if not unit and candidates:
+            self.web_setup_present = False  # A different unbound pet must not pause this live candidate.
         if not self.saved.get("unit") and len(candidates) > 1:
             raise ValueError("Connect only the pet you want to set up")
         for port in candidates:
@@ -206,7 +219,7 @@ class Companion:
                 link = USBLink(port.device, software_cdc=is_software_cdc(port))
             except (OSError, ValueError, TimeoutError):
                 continue
-            if self.saved.get("unit") and link.info["unit"] != self.saved["unit"]:
+            if link.info.get("usb_role", "live") != "live" or (unit and link.info["unit"] != unit):
                 link.close()
                 continue
             return link
@@ -330,6 +343,8 @@ class Companion:
                         next_probe = now+2
                         if (not link or link.kind != "USB") and now >= self.wireless_until:
                             usb = self.find_usb()
+                            if self.web_setup_present and link:
+                                await disconnect()
                             if usb:
                                 try:
                                     await disconnect()
@@ -338,9 +353,14 @@ class Companion:
                                     raise
                                 link = usb
                                 self.saved.update(unit=link.info["unit"], name="Agent Pets")
+                                if "capabilities" in link.info:
+                                    self.saved["capabilities"] = link.info["capabilities"]
                                 write_json_atomic(self.saved_path, self.saved)
-                        if not link and not self.pending_update:
+                        if not link and not self.pending_update and not self.web_setup_present:
                             link, context = await self.bluetooth()
+                        if not link and self.web_setup_present:
+                            self.set_status(state="web_setup", transport=None,
+                                            message="Web setup is open. Finish at pets.giosch.com to reconnect.")
                         if link:
                             info = link.info if link.kind == "USB" else {"unit": self.saved["unit"]}
                             message = "Connected by USB" if link.kind == "USB" else "Connected by Bluetooth"
@@ -369,6 +389,10 @@ class Companion:
                                 else:
                                     await send_record(link, record, sequence)
                                 updates.accepted(state)
+                                if (self.directory / "mac-preflight.json").is_file():
+                                    from .mac_preflight import record_ack
+                                    with suppress(OSError):
+                                        record_ack(self.directory, link.kind)
                             except RecordRejected:
                                 if not updates.resync_after_rejection():
                                     raise
@@ -381,6 +405,14 @@ class Companion:
                     self.set_status(state="disconnected", transport=None, message=str(error) or "Reconnect your pet")
                     await asyncio.sleep(1)
         finally:
+            if self.intentional_rest and link:
+                capabilities=link.info.get("capabilities",{}) if link.kind=="USB" else self.saved.get("capabilities",{})
+                if capabilities.get("intentional_rest")==1:
+                    with suppress(Exception):
+                        sequence=sequence%0xffffffff+1
+                        record=b'{"type":"intentional_rest","version":1}'
+                        if link.kind=="USB":await link.send(record,sequence)
+                        else:await asyncio.wait_for(send_record(link,record,sequence),3)
             with suppress(Exception):
                 await disconnect()
             self.habitat.unsubscribe(messages)

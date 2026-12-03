@@ -2,6 +2,22 @@
 import os
 from pathlib import Path
 import subprocess
+import shlex
+
+
+def dedicated_owner(pid,start,info=None):
+    """Only a verified interactive CLI pins a quiet chat; shared backends do not."""
+    if os.name=="nt":return False
+    info=info or process_info(pid)
+    if not info or info[2]!=start or info[1] not in {"codex","claude"}:return False
+    try:
+        result=subprocess.run(["ps","-p",str(pid),"-o","tty=,args="],capture_output=True,text=True,timeout=.3)
+        tty,args=result.stdout.strip().split(None,1)
+        if result.returncode or tty in {"?","??","-"}:return False
+        words=shlex.split(args)[1:]
+        shared={"app-server","mcp-server","--sdk-url","--input-format","--output-format","--remote"}
+        return not any(word.split("=",1)[0] in shared for word in words)
+    except (OSError,ValueError,subprocess.TimeoutExpired):return False
 
 
 def process_info(pid):

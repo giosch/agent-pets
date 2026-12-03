@@ -10,6 +10,7 @@ const rows = {};
 let trust = "unknown";
 let stopped = false;
 let setupComplete = false;
+let onDemand = false;
 let lastTrustCheck = 0;
 let checkingTrust = false;
 async function action(action, fields = {}) {
@@ -60,18 +61,32 @@ async function refresh() {
   const res = await fetch("/v1/connections", {cache:"no-store"});
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
+  onDemand = !!data.on_demand;
+  if (data.preflight) {
+    el("login").closest("label").hidden = true;
+    for (const id of ["finish", "updates", "download", "uninstaller", "device-update"]) el(id).hidden = true;
+    el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
+  }
   el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
+  if (data.preflight) el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
+  if (data.on_demand) {
+    el("status").textContent = "Starts with your coding agents · rests when you’re done" + (data.version ? " · v" + data.version : "");
+    el("hint").textContent = "Open Connections with the installed Agent Pets settings command to make changes.";
+    el("login").closest("label").hidden = true;
+    for (const id of ["updates","download","uninstaller","device-update"]) el(id).hidden = true;
+    el("stop").textContent = "Pause Agent Pets";
+  }
   setupComplete = !!data.setup_complete;
-  el("finish").textContent = setupComplete ? "Open habitat" : "Finish setup";
+  el("finish").textContent = onDemand ? "Done" : setupComplete ? "Open habitat" : "Finish setup";
   const device = data.device || {};
   el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
   el("device-find").hidden = device.state === "connected";
   el("device-find").disabled = !key;
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
-  el("device-update").hidden = !device.can_update;
+  el("device-update").hidden = data.preflight || data.on_demand || !device.can_update;
   el("device-update").disabled = !key;
   el("login").checked = data.login;
-  el("uninstaller").hidden = !key || !data.version;
+  el("uninstaller").hidden = data.preflight || data.on_demand || !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();
     checkingTrust = true;
@@ -122,10 +137,10 @@ el("login").onchange = async () => {
 };
 el("finish").onclick = async () => {
   try {
-    if (key && !setupComplete) {
+    if (key && (!setupComplete || onDemand)) {
       el("finish").disabled = true;
       await action("finish");
-      el("feedback").textContent = "Saving setup on your pet…";
+      el("feedback").textContent = onDemand ? "Settings finished." : "Saving setup on your pet…";
       for (let attempt = 0; attempt < 30 && !setupComplete; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 500));
         await refresh();
@@ -138,12 +153,12 @@ el("finish").onclick = async () => {
   finally { el("finish").disabled = !key; }
 };
 el("stop").onclick = async () => {
-  try { await action("stop"); stopped = true; el("status").textContent = "Host stopped. Open Agent Pets to start it again."; }
+  try { await action("stop"); stopped = true; el("status").textContent = onDemand ? "Agent Pets paused. Use the Resume command on the Mac setup page." : "Host stopped. Open Agent Pets to start it again."; }
   catch(e) { el("feedback").textContent = e.message; }
 };
 async function poll() {
   try { await refresh(); } catch(e) {
-    el("status").textContent = "Host unavailable. Open Agent Pets to reconnect.";
+    el("status").textContent = onDemand ? "Companion resting. New coding activity will reconnect it." : "Host unavailable. Open Agent Pets to reconnect.";
     el("feedback").textContent = e.message;
   }
   if (!stopped) setTimeout(poll, 3000);

@@ -96,11 +96,27 @@ def main():
     commands.add_parser("unregister", help="Remove installed hooks and sign-in startup")
     setup = commands.add_parser("desktop-install", help="Install or update this bundled desktop release")
     setup.add_argument("--no-open", action="store_true")
+    preflight = commands.add_parser("setup", help="Set up the managed-Mac Python feasibility candidate")
+    mode=preflight.add_mutually_exclusive_group()
+    mode.add_argument("--preflight", action="store_true",
+                           help="Use the isolated, 15-minute Mac feasibility profile")
+    mode.add_argument("--gift",action="store_true",help="Install the on-demand Python gift companion")
+    preflight.add_argument("--no-open",action="store_true")
+    preflight.add_argument("--sha256", help="Pinned wheel SHA-256 from the candidate's install command")
+    probe = commands.add_parser("mac-preflight", help="Inspect or remove the managed-Mac feasibility candidate")
+    probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
+    commands.add_parser("mac-preflight-worker", help=argparse.SUPPRESS)
+    gift=commands.add_parser("gift",help="Manage the on-demand gift companion")
+    gift.add_argument("action",choices=("status","pause","resume","retry","settings","rollback","uninstall"))
+    demand_worker=commands.add_parser("demand-worker",help=argparse.SUPPRESS)
+    demand_worker.add_argument("--attempt",required=True,type=Path)
     commands.add_parser("rollback-desktop", help="Restore the previous installed release")
     uninstall = commands.add_parser("uninstall-desktop", help="Uninstall the desktop app")
     uninstall.add_argument("--purge-data", action="store_true", help="Also erase saved sessions and installed packs")
     uninstall.add_argument("--choose-data", action="store_true", help="Ask whether to keep saved habitat data")
     commands.add_parser("self-test", help="Verify the bundled runtime and artwork")
+    web_setup = commands.add_parser("web-setup", help="Serve the bundled USB settings/updater page offline")
+    web_setup.add_argument("--port", type=int, default=0)
     start = commands.add_parser("serve", help="Serve the browser habitat on loopback")
     start.add_argument("--port", type=int, default=19873)
     start.add_argument("--open", action="store_true", help="Open a local browser tab")
@@ -127,7 +143,27 @@ def main():
     install.add_argument("archive", type=Path)
     args = parser.parse_args()
     directory = args.state_dir.expanduser().resolve()
-    if args.command == "bluetooth-display":
+    if args.command=="demand-worker":
+        from agent_pets_habitat.demand_worker import worker
+        worker(directory,args.attempt)
+    elif args.command=="gift":
+        from agent_pets_habitat.gift_install import command
+        command(args.action)
+    elif args.command=="setup" and not args.preflight:
+        from agent_pets_habitat.gift_install import setup as setup_gift
+        setup_gift(args.sha256,no_open=args.no_open)
+    elif args.command in {"setup", "mac-preflight", "mac-preflight-worker"}:
+        from agent_pets_habitat import mac_preflight
+        if args.command == "setup":
+            mac_preflight.setup(args.sha256)
+        elif args.command == "mac-preflight-worker":
+            mac_preflight.worker(directory)
+        else:
+            mac_preflight.command(args.action)
+    elif args.command == "web-setup":
+        from agent_pets_habitat.web_setup import serve as serve_web_setup
+        serve_web_setup(args.port)
+    elif args.command == "bluetooth-display":
         from agent_pets_habitat.device_display import run
         run(directory, args.url, args.address, args.transport, args.serial)
     elif args.command == "serial-display":
@@ -160,6 +196,9 @@ def main():
             db.execute("SELECT 1")
         if ("character", "clawd") not in Themes(directory / "packs").packs or not (WEB / "connections.js").is_file():
             raise RuntimeError("Missing desktop resources")
+        from agent_pets_habitat.web_setup import ASSETS, verify_bundle
+        if ASSETS.is_dir():
+            verify_bundle()
         from agent_pets_habitat.companion import FIRMWARE, firmware_payload
         if FIRMWARE.is_dir():
             firmware_payload()
