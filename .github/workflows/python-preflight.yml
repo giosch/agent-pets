@@ -3,6 +3,12 @@ on:
   push:
     branches: ['codex/python-preflight']
   workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        description: Apple-silicon macOS image for native feasibility checks
+        options: [macos-26, macos-15]
+        default: macos-26
 permissions:
   contents: read
 concurrency:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
