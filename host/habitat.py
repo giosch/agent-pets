@@ -160,6 +160,18 @@ def main():
             db.execute("SELECT 1")
         if ("character", "clawd") not in Themes(directory / "packs").packs or not (WEB / "connections.js").is_file():
             raise RuntimeError("Missing desktop resources")
+        from agent_pets_habitat.companion import FIRMWARE, firmware_payload
+        if FIRMWARE.is_dir():
+            firmware_payload()
+            import serial
+            import bleak
+            from agent_pets_habitat.hid_display import load_hid
+            load_hid()
+            if sys.platform == "darwin":
+                # Importing the native backend checks its bundled dependencies;
+                # it does not create a Bluetooth manager or request permission.
+                import bleak.backends.corebluetooth.client
+                import bleak.backends.corebluetooth.scanner
     elif args.command in {None, "launch"}:
         from agent_pets_habitat.desktop import launch
         launch(directory, getattr(args, "background", False))

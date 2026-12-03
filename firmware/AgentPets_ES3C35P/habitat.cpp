@@ -1038,7 +1038,8 @@ static void drawHabitat(uint32_t now)
 
 static void drawGiftBanner()
 {
-  constexpr int left=56, top=226, width=368, height=30, radius=8;
+  constexpr int left=56, width=368, height=30, radius=8;
+  const int top=giftBusy()?226:92;
   const unsigned alpha=giftBusy()?164:148;
   for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
     int dx=x<radius?radius-1-x:x>=width-radius?x-(width-radius):0;

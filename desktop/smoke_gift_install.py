@@ -43,6 +43,8 @@ def main(package):
             status=json.load(response)
         firmware=app/"Contents/Frameworks/agent_pets_habitat/firmware/release.json"
         assert status["device"]["available_firmware"]==json.loads(firmware.read_text())["version"]
+        channel=app/"Contents/Frameworks/agent_pets_habitat/release_channel.json"
+        assert json.loads(channel.read_text())["channel"]=="gift"
         token="a"*32
         checked=subprocess.run([str(stable),"hook","claude"],input=json.dumps({"habitat_check":token}).encode(),
                                capture_output=True,env=env,check=True,timeout=10)
