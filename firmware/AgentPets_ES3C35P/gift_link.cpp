@@ -61,7 +61,12 @@ void giftBegin() {
   PetSerial.setRxBufferSize(8192); PetSerial.begin(115200); usbHealthy=true;
 #endif
 }
-void giftRearm() { if(prefs.putBool("complete",false)==1 && !prefs.getBool("complete",true)) rebootAt=millis()+300; }
+bool giftRearm() {
+  if(busy || rebootAt) return false;
+  bool saved=prefs.putBool("complete",false)==1 && !prefs.getBool("complete",true);
+  if(saved) rebootAt=millis()+300;
+  return saved;
+}
 bool giftFinish() {
   if(busy) return false;
   bool saved=prefs.putBool("complete",true)==1 && prefs.getBool("complete",false);
@@ -84,12 +89,12 @@ bool giftCommand(const cJSON* r) {
     bool saved=giftFinish();
     reply(type,saved,saved?"":"Could not save setup"); return true;
   }
-  if(!strcmp(type,"setup_rearm")) { if(!busy) giftRearm(); reply(type,!busy); return true; }
+  if(!strcmp(type,"setup_rearm")) { bool saved=giftRearm(); reply(type,saved,saved?"":"Finish any update and retry setup"); return true; }
   if(strncmp(type,"fw_",3)) return false;
   if(!strcmp(type,"fw_begin")) {
     auto size=cJSON_GetObjectItemCaseSensitive(r,"size"); const char* id=text(r,"transfer"), *sha=text(r,"sha256");
     auto target=esp_ota_get_next_update_partition(nullptr);
-    if(busy || strcmp(text(r,"board"),PET_BOARD) || strcmp(text(r,"layout"),PET_LAYOUT) ||
+    if(busy || rebootAt || strcmp(text(r,"board"),PET_BOARD) || strcmp(text(r,"layout"),PET_LAYOUT) ||
        !cJSON_IsNumber(size) || size->valuedouble!=size->valueint || size->valueint<400 || !target || size->valueint>int(target->size) ||
        strlen(id)!=32 || strlen(sha)!=64 || strlen(text(r,"version"))>=sizeof(expectedVersion)) {
       reply(type,false,"Wrong product, layout, size or transfer",id); return true;

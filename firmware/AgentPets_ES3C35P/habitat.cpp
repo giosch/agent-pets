@@ -1333,7 +1333,7 @@ void habitatCapture()
   canvas.readRectRGB(0, 0, 480, 320, pixels);
   PetSerial.println("{\"event\":\"capture\",\"bytes\":460800}");
   size_t sent=0; uint32_t started=millis();
-  while (sent<480*320*3 && PetSerial && millis()-started<15000) {
+  while (sent<480*320*3 && millis()-started<15000) {
     sent+=PetSerial.write(pixels+sent, min(size_t(1024),480*320*3-sent));
     giftTick(); delay(1);
   }
