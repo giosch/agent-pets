@@ -176,6 +176,47 @@ def test_windows_explicit_find_preserves_tinyusb_control_lines(tmp_path):
         probe.assert_called_once_with('COM6',software_cdc=True)
 
 
+def test_hid_identity_uses_feature_unit_instead_of_os_bluetooth_mac():
+    from types import SimpleNamespace
+    from agent_pets_habitat.hid_display import HidDisplay
+    def report(unit):
+        return b'\x02APH1\x01\x3f\x00\x10'+bytes(8)+b'APU1'+unit.encode()+bytes(31)
+    closed=[]
+    class Device:
+        def open_path(self,path):self.path=path
+        def get_feature_report(self,*args):return report('AAAAAAAAAAAA' if self.path==b'other' else 'ECD61B3B2B88')
+        def close(self):closed.append(self.path)
+    entries=[{'path':b'other','serial_number':'other-os-id'},
+             {'path':b'pet','serial_number':'ecd61b3b2b89'}]
+    backend=SimpleNamespace(enumerate=lambda *args:entries,device=Device)
+    with patch('agent_pets_habitat.hid_display.load_hid',return_value=backend):
+        link=HidDisplay.open(unit='ECD61B3B2B88')
+        assert link.device.path==b'pet'
+        assert closed==[b'other']
+        link.close()
+
+
+def test_macos_retrieves_connected_pet_with_its_original_central_manager():
+    import asyncio,sys
+    from types import SimpleNamespace
+    from agent_pets_habitat.mac_bluetooth import connected_devices
+    peripheral=SimpleNamespace(identifier=lambda:SimpleNamespace(UUIDString=lambda:'peripheral-uuid'),name=lambda:'Agent Pets')
+    requested=[]
+    class Manager:
+        def __init__(self):self.central_manager=self
+        async def wait_until_ready(self):pass
+        def retrieveConnectedPeripheralsWithServices_(self,services):
+            requested.extend(services);return [peripheral]
+    modules={'CoreBluetooth':SimpleNamespace(CBUUID=SimpleNamespace(UUIDWithString_=lambda value:value)),
+             'bleak.backends.corebluetooth.CentralManagerDelegate':SimpleNamespace(CentralManagerDelegate=Manager)}
+    with patch.dict(sys.modules,modules):
+        devices=asyncio.run(connected_devices('test-service'))
+    assert requested==['test-service']
+    assert devices[0].address=='peripheral-uuid'
+    assert devices[0].details[0] is peripheral
+    assert isinstance(devices[0].details[1],Manager)
+
+
 def test_installer_finds_outer_payload_of_frozen_mac_bundle(tmp_path):
     from agent_pets_habitat.installation import installer_payload
     payload=tmp_path/'runtime'

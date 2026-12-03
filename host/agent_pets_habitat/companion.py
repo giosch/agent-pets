@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from queue import Empty, Queue
 import secrets
+import sys
 import threading
 import time
 
@@ -218,7 +219,7 @@ class Companion:
         from .hid_display import HidDisplay
         from .device_display import hid_call, gatt_connection
         try:
-            hid = await hid_call(HidDisplay.open, unit)
+            hid = await hid_call(HidDisplay.open, None, unit)
             if hid:
                 return hid, None
         except (OSError, ValueError):
@@ -227,19 +228,29 @@ class Companion:
         # before encrypted writes (and therefore before enrolling another pet).
         from bleak import BleakScanner
         from .bluetooth_display import SERVICE_UUID
-        devices = await BleakScanner.discover(timeout=2, service_uuids=[SERVICE_UUID])
-        devices.sort(key=lambda d: d.address != self.saved.get("bluetooth_address"))
-        for device in devices:
-            if self.stop_event.is_set():
-                break
-            context = gatt_connection(device, expected_unit=unit, timeout=8)
-            try:
-                link = await context.__aenter__()
-            except Exception:
-                continue
-            self.saved["bluetooth_address"] = device.address
-            write_json_atomic(self.saved_path, self.saved)
-            return link, context
+        if sys.platform in {"win32", "linux"}:
+            from .bluetooth_display import paired_devices
+            discoveries = [paired_devices]
+        else:
+            from .mac_bluetooth import connected_devices
+            discoveries = [lambda: connected_devices(SERVICE_UUID),
+                           lambda: BleakScanner.discover(timeout=2, service_uuids=[SERVICE_UUID])]
+        for discover in discoveries:
+            devices = await discover()
+            if sys.platform in {"win32", "linux"}:
+                devices = [d for d in devices if (d.name or "").startswith("Agent Pets") or d.address == self.saved.get("bluetooth_address")]
+            devices.sort(key=lambda d: d.address != self.saved.get("bluetooth_address"))
+            for device in devices:
+                if self.stop_event.is_set():
+                    return None, None
+                context = gatt_connection(device, expected_unit=unit, timeout=8)
+                try:
+                    link = await context.__aenter__()
+                except Exception:
+                    continue
+                self.saved["bluetooth_address"] = device.address
+                write_json_atomic(self.saved_path, self.saved)
+                return link, context
         return None, None
 
     async def run(self):

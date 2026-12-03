@@ -923,24 +923,13 @@ static void drawSettings()
     canvas.setTextColor(UI_SECONDARY);
     unsigned seconds = bluetoothPairSeconds();
     String status = seconds ? "Ready to pair - " + String(seconds) + "s"
-                    : !bluetoothBonded() ? "No paired PC" : linkState() == LinkState::Live
+                    : !bluetoothBonded() ? "No paired Mac" : linkState() == LinkState::Live
                     ? "Live via " + String(bluetoothSource ? bluetoothTransport() : "USB") : String(linkLabel());
     canvas.drawString(status, 162, 113);
-    settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair PC");
+    settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair Mac");
     bool confirming = forgetConfirm.secondsLeft(esp_timer_get_time()) != 0;
     settingsButton(162, 260, 276, "Set up another Mac", false);
-    settingsButton(162, 206, 276, confirming ? "Tap again to forget PCs" : "Forget paired PCs", false);
-    canvas.setTextDatum(top_left);
-    canvas.setFont(&fonts::Font0);
-    canvas.setTextColor(UI_SECONDARY);
-    const char* hint = "PC and companion connected.";
-    const char* detail = "Backend is live.";
-    if (seconds) { hint = "Open Bluetooth settings on your computer."; detail = "Add device > Agent Pets"; }
-    else if (linkState() == LinkState::PcOffline) { hint = "Reconnect your Mac over Bluetooth."; detail = "Pairing stays saved."; }
-    else if (linkState() == LinkState::CompanionOffline) { hint = "PC connected. Companion is not running."; detail = "Start the Agent Pets companion."; }
-    else if (linkState() == LinkState::BackendOffline) { hint = "Companion connected. Backend not found."; detail = "Start the Agent Pets habitat backend."; }
-    canvas.drawString(hint, 162, 264);
-    canvas.drawString(detail, 162, 280);
+    settingsButton(162, 206, 276, confirming ? "Tap again to forget Macs" : "Forget paired Macs", false);
   }
 }
 

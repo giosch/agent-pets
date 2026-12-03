@@ -245,6 +245,8 @@ void bluetoothBegin()
   hid->getOutputReport(1)->setCallbacks(&hidReceiveCallbacks);
   hidCapabilities = hid->getFeatureReport(2);
   hidCapabilities->setCallbacks(&capabilityCallbacks);
+  memcpy(capabilities+16,"APU1",4);
+  memcpy(capabilities+20,giftUnit(),12);
   hidCapabilities->setValue(capabilities, sizeof(capabilities));
   hid->getFeatureReport(3)->setCallbacks(&hidReceiveCallbacks);
   hid->getFeatureReport(3)->setValue(emptyReport, sizeof(emptyReport));
@@ -341,4 +343,4 @@ void bluetoothSleep()
   server = nullptr;
 }
 
-bool bluetoothHealthy() { return incoming && server; }
+bool bluetoothHealthy() { return incoming && server && server->start() && publishBattery(); }
