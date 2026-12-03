@@ -43,6 +43,20 @@ USB scene records and native vendor-defined HID/custom GATT carry activity. The 
 
 Eco is normal: 160 MHz CPU, animation rendering up to 8 fps, responsive touch, slower static redraws, idle audio shutdown, and coalesced snapshots. The prebuilt Arduino SDK does not enable automatic CPU light sleep. Saved brightness and idle-screen-off controls are separate from confirmed deep sleep. BOOT wakes deep sleep; a long BOOT press opens the power menu with release suppression. Battery estimation is opt-in after fitting a battery, and charge/current claims require measurement. A fitted battery means USB unplug/replug is not a reset.
 
+### Screen-off and audio
+
+Static settings and Power screens redraw on visible changes. During connected screen-off, touch GPIO47, BOOT edges, USB receive and queued Bluetooth records signal the display task, with a 250 ms fallback for missed edges. Touching a dimmed or dark screen wakes it; that touch is consumed until finger release. Repeated scenes, routine clock updates and matching [transport heartbeats](habitat-protocol.md#physical-transport-binding) preserve the idle timer. New activity restores brightness and releases the audio sleep state before a spoken alert is queued.
+
+After 1.5 seconds of silence the audio worker powers down the codec, releases the I²S channel and waits for another request. `audio_status` reports the last audio write and samples GPIO17 for master-clock edges; `power_status` includes cumulative touch interrupts and reads for comparing quiet screen-off intervals. These USB diagnostics do not measure whole-board current or battery runtime.
+
+### Battery reporting
+
+Settings → Battery → Installed is an explicit, saved setting and defaults off. Connector voltage cannot reliably detect a pack: the empty connector was observed at about 4.11 V from the charger. With Installed off, the firmware skips ADC sampling, hides the Bluetooth Battery Service and stops its notifications. Toggling service visibility sends a GATT Service Changed indication while preserving the vendor HID and habitat handles; a PC may retain an older percentage in its own cache.
+
+With Installed on, GPIO8 reads BAT+ through the board's 100 kΩ / 100 kΩ divider. The firmware doubles calibrated ADC readings, accepts samples from 2.50–4.40 V and samples in bursts every 15 seconds. The displayed and Bluetooth percentages use the same estimate, rounded to five-percent steps. Charging and load affect this voltage-based estimate; it is not a fuel gauge or charging-status indication.
+
+A USB `battery_status` request returns only `{"event":"battery","installed":false}` when disabled. When enabled it includes voltage and percentage after a valid reading. Turn Installed off after removing the pack.
+
 For advanced foreground transport diagnostics, `serial-display --port PORT` and `bluetooth-display --transport auto|hid|gatt` use the selected standalone host profile. Stop competing bridge/companion processes before using a diagnostic bridge. Mac installation normally manages the live connection automatically.
 
 For Linux foreground HID diagnostics, `host/agent_pets_habitat/install_resources/70-agent-pets-hid.rules` is the device-specific udev permission rule for the active desktop user. It is not a login service or an automatic installer; physical Linux transport acceptance remains separate.
