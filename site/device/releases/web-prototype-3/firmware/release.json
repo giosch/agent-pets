@@ -1,0 +1,9 @@
+{
+  "file": "firmware.bin",
+  "board": "es3c35p",
+  "layout": "ab4m-v1",
+  "version": "0.2.2",
+  "build": "web-prototype-3",
+  "size": 3222592,
+  "sha256": "c7b3b8546a7c15f4f51d727ae01437f8dbf7fde128a6fd67882ab9cfbaad29c2"
+}
