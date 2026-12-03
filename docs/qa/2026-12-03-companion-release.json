@@ -1,0 +1,22 @@
+{
+  "version": "0.3.0",
+  "channel": "preview",
+  "source": "34062180bc602ffc87fcb6d906c9d1ca819751b1",
+  "wheel_sha256": "5835f6ad5e09b01d7c513218a379f6d8653f904a82bd4a8c13712b8b17265d56",
+  "firmware_sha256": "b115efd6afa5ab584d86f79e193973b3f8648a8f1cb38a4d5ddad84c913616c6",
+  "firmware_size": 3222416,
+  "build_run": 47191350618,
+  "python_tests_passed": 152,
+  "javascript_tests_passed": 11,
+  "isolated_desktop_mobile_browser_and_update_ui": "passed",
+  "native_runtime_lifecycle_and_hid_cleanup": "passed on Intel macOS; Python 3.14.7 and hidapi 0.15.0",
+  "arm_ci": "not requested",
+  "refresh_router_run": 47193046983,
+  "pages_run": 47193069474,
+  "website_source": "933ddba",
+  "public_wheel_and_complete_browser_firmware_bytes_verified": true,
+  "preview_excluded_from_accepted_update_feed": true,
+  "physical_mac_acceptance": "pending for these exact artifacts",
+  "accepted_predecessor": "0.2.0a6 USB/Bluetooth switching, sleep/wake and Pause/Resume passed by maker report",
+  "next_checklist": "https://pets.giosch.com/test/checklist.html"
+}

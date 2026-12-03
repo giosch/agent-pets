@@ -119,6 +119,39 @@ firmware. Test-only cleanup leaves its diagnostic profile but removes its runtim
 - If managed-Mac access or Web ownership fails, stop and revisit that mechanism.
   Working USB, Bluetooth, both coding agents and safe ordinary updates remain required.
 
+## Website, release and update implementation: 0.3.0 preview
+
+Implemented and published on 2026-12-03. The root welcome page now provides the
+pinned Python setup command, display settings entry, maintenance commands and
+current instructions. Connections checks the accepted companion channel and
+copies its pinned update command. Explicit `update`/`update --check`, stable
+package versions and the existing transactional rollback path are supported.
+
+The immutable [0.3.0 preview](https://github.com/giosch/agent-pets/releases/tag/companion-v0.3.0)
+was built from source `34062180bc602ffc87fcb6d906c9d1ca819751b1`.
+It bundles matching 0.3.0 firmware/browser assets and a separately tested maker
+recovery baseline. **152 Python tests, 11 JavaScript tests, isolated desktop/mobile
+browser tests and actual Intel Mac runtime/lifecycle/native-cleanup checks passed.**
+[Build and native evidence](https://github.com/giosch/agent-pets/actions/runs/47191350618).
+ARM CI was not requested for this run; physical acceptance of the new artifacts
+is still required. The previously accepted a6 Mac results remain separate.
+
+Live Pages deployment passed from the permitted `master` branch, including the
+release-to-Pages refresh router. Public HTML/modules, every versioned browser and
+firmware byte, the wheel digest and preview exclusion from the accepted feed were
+verified. The source and automation are committed on `master`. No GitHub
+environment restrictions were changed.
+
+- Wheel SHA-256: `5835f6ad5e09b01d7c513218a379f6d8653f904a82bd4a8c13712b8b17265d56`.
+- Firmware SHA-256: `b115efd6afa5ab584d86f79e193973b3f8648a8f1cb38a4d5ddad84c913616c6`.
+- [Preview setup](https://pets.giosch.com/?preview=1#setup).
+- [Short Mac acceptance checklist](https://pets.giosch.com/test/checklist.html).
+- [Release maintenance](companion-release.md).
+
+Promote the exact preview assets after that Mac check, without rebuilding. Until
+then the accepted update feed does not offer 0.3.0 and Connections explains that
+no accepted companion release has been published.
+
 ## Remaining work after the a6 Mac pass
 
 The core USB/Bluetooth, first-hook lifecycle, browser ownership, offline update,
@@ -126,18 +159,17 @@ interrupted browser transfer and native-cleanup retest have physical acceptance
 by maker report. Existing automated race/failure coverage is not missing work;
 the remaining manual tests below establish behavior on the recipient platform.
 
-Release work:
+Release work below is implemented in the 0.3.0 preview; final Mac acceptance and
+promotion remain:
 
-- Replace the root site's obsolete DMG/login-startup instructions with the Python
+- [x] Replace the root site's obsolete DMG/login-startup instructions with the Python
   setup command, current browser device management and brief troubleshooting.
-- Finish the recipient release pipeline: stable-version acceptance, pinned
+- [x] Finish the recipient release pipeline: stable-version acceptance, pinned
   companion/browser/firmware assets, matching release metadata/checksums and
-  website download command. The Python bundle still carries baseline 0.2.2 while
-  the tested public QA update offers 0.2.4; choose one final matching release.
-- Provide a clear companion update/repair/rollback path. The current CLI supports
-  these maintenance operations, but the on-demand Connections UI hides the old
-  desktop update checker and the public instructions still target test releases.
-- Consolidate recipient/maker documentation, recovery files and artifact/version
+  website download command. The new bundle and website both carry 0.3.0.
+- [x] Provide a clear companion update/repair/rollback path in Connections and
+  the public setup page. Keep previews out of normal update checks.
+- [x] Consolidate recipient/maker documentation, recovery files and artifact/version
   records; remove obsolete prototype instructions from the final flow.
 
 Remaining validation:
