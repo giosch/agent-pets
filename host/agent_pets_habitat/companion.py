@@ -144,6 +144,7 @@ class Companion:
         self.loop = self.task = None
         self.allow_probe = False
         self.web_setup_present = False
+        self.intentional_rest = False
 
     def snapshot(self):
         with self.lock:
@@ -171,7 +172,8 @@ class Companion:
         self.thread = threading.Thread(target=worker, name="pet-connection", daemon=True)
         self.thread.start()
 
-    def close(self):
+    def close(self, *, intentional=False):
+        self.intentional_rest = intentional
         self.stop_event.set()
         if self.loop and self.task and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.task.cancel)
@@ -351,6 +353,8 @@ class Companion:
                                     raise
                                 link = usb
                                 self.saved.update(unit=link.info["unit"], name="Agent Pets")
+                                if "capabilities" in link.info:
+                                    self.saved["capabilities"] = link.info["capabilities"]
                                 write_json_atomic(self.saved_path, self.saved)
                         if not link and not self.pending_update and not self.web_setup_present:
                             link, context = await self.bluetooth()
@@ -401,6 +405,14 @@ class Companion:
                     self.set_status(state="disconnected", transport=None, message=str(error) or "Reconnect your pet")
                     await asyncio.sleep(1)
         finally:
+            if self.intentional_rest and link:
+                capabilities=link.info.get("capabilities",{}) if link.kind=="USB" else self.saved.get("capabilities",{})
+                if capabilities.get("intentional_rest")==1:
+                    with suppress(Exception):
+                        sequence=sequence%0xffffffff+1
+                        record=b'{"type":"intentional_rest","version":1}'
+                        if link.kind=="USB":await link.send(record,sequence)
+                        else:await asyncio.wait_for(send_record(link,record,sequence),3)
             with suppress(Exception):
                 await disconnect()
             self.habitat.unsubscribe(messages)

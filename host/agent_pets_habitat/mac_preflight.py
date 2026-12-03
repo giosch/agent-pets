@@ -78,7 +78,7 @@ def supported():
     return uv
 
 
-def own_wheel(expected_hash=None):
+def own_wheel(expected_hash=None,verified_root=None):
     dist = importlib.metadata.distribution("agent-pets-habitat")
     version = dist.version
     if not re.fullmatch(r"\d+\.\d+\.\d+a\d+", version):
@@ -102,7 +102,7 @@ def own_wheel(expected_hash=None):
     if not digest and parsed.scheme == "file":
         digest = hashlib.sha256(Path(url2pathname(parsed.path)).read_bytes()).hexdigest()
     if not digest:
-        verified = read(install_root() / "releases" / version / "verified.json", {})
+        verified = read((verified_root or install_root()) / "releases" / version / "verified.json", {})
         if verified.get("source") == url.split("#", 1)[0]:
             digest = verified.get("sha256")
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -110,13 +110,13 @@ def own_wheel(expected_hash=None):
     return version, url.split("#", 1)[0] + "#sha256=" + digest, digest
 
 
-def provision(root, uv, expected_hash=None):
-    version, wheel, digest = own_wheel(expected_hash)
+def provision(root, uv, expected_hash=None, *, activate=True, owner_marker=MARKER):
+    version, wheel, digest = own_wheel(expected_hash,root)
     marker = root / "installation.json"
-    if root.exists() and read(marker, {}).get("marker") != MARKER:
+    if root.exists() and read(marker, {}).get("marker") != owner_marker:
         raise RuntimeError(f"Refusing to replace an unrecognized installation: {root}")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    atomic(marker, {"marker": MARKER})
+    atomic(marker, {"marker": owner_marker})
     release = root / "releases" / version
     python = release / "venv/bin/python"
     accepted = {"version": version, "sha256": digest, "source": wheel.split("#", 1)[0]}
@@ -139,8 +139,9 @@ def provision(root, uv, expected_hash=None):
             raise
     launcher = root / "agent-pets"
     from .installation import atomic as replace
-    replace(launcher, ("#!/bin/sh\nexec " + shlex.quote(str(python)) +
-                      ' -m agent_pets_habitat.cli "$@"\n').encode(), 0o700)
+    if activate:
+        replace(launcher, ("#!/bin/sh\nexec " + shlex.quote(str(python)) +
+                          ' -m agent_pets_habitat.cli "$@"\n').encode(), 0o700)
     return launcher, version
 
 

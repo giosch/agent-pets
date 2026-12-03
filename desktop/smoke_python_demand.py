@@ -1,0 +1,69 @@
+"""Native launchd demand, idle exit and bounded pre-interpreter-failure proof."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from agent_pets_habitat import demand,gift_install as gift
+from agent_pets_habitat.adapters import Signal
+from agent_pets_habitat.desktop import control
+from agent_pets_habitat.inbox import enqueue,pending
+from agent_pets_habitat.installation import atomic as replace
+
+
+def wait(predicate,seconds=25):
+    until=time.monotonic()+seconds
+    while time.monotonic()<until:
+        value=predicate()
+        if value:return value
+        time.sleep(.25)
+    raise RuntimeError('Demand CI condition did not arrive')
+
+
+report={'hardware_and_tcc':'not tested on CI'}
+directory=gift.profile();root=gift.install_root()
+try:
+    settings=gift.setup(no_open=True)
+    info=gift.verified_worker(directory,settings)
+    runtime=demand.read(directory/'runtime.json')
+    report.update(installed_python=runtime['python'],gui_epoch=runtime['epoch'],launchd_pid_verified=True)
+    group=subprocess.run(['/bin/ps','-p',str(info['pid']),'-o','pgid='],capture_output=True,text=True,check=True).stdout.strip()
+    assert group==str(info['pid']),'Startup watchdog must be confined to its own job group'
+    with demand.gate(directory):
+        current=demand.config(directory);current['hold_until']=0;demand.atomic(directory/'demand.json',current)
+    # Real default 60-second grace, with no display. No shortened production timer.
+    wait(lambda:not control(directory,'ping'),80)
+    wait(lambda:not demand.read(directory/'runtime.json',{}).get('ready'),5)
+    assert not list((directory/'wake').iterdir())
+    report['idle_exit_with_no_display']=True
+    gift.command('pause')
+    assert not demand.enqueue_signal(directory,Signal('codex','blocked','prompt'))
+    report['pause_blocks_ingress']=True
+    gift.command('resume')
+    current=demand.config(directory);gift.verified_worker(directory,current)
+    report['resume_verified']=True
+    gift.command('pause')
+
+    # The target interpreter cannot load even stdlib: the shell must still cap retries.
+    pointer=(root/'current-release').read_bytes()
+    replace(root/'current-release',b'missing-interpreter\n',0o600)
+    current=demand.rotate(directory,current['generation'],allow_paused=True)
+    enqueue(directory,Signal('codex','retained','prompt'),{'awake':demand.awake_time(),'epoch':runtime['epoch']})
+    assert demand.activate(directory,current)
+    wait(lambda:(directory/'tripped'/current['generation']).exists(),75)
+    assert pending(directory)
+    assert not list((directory/'wake').iterdir())
+    assert int((directory/'starts'/current['generation']).read_text())==3
+    report['missing_interpreter_three_attempts_and_backlog']=True
+    replace(root/'current-release',pointer,0o600)
+    gift.command('retry')
+    current=demand.config(directory);gift.verified_worker(directory,current)
+    wait(lambda:not pending(directory))
+    report['explicit_repair_replays_backlog']=True
+finally:
+    try:gift.command('uninstall')
+    except Exception:
+        print((directory/'host.log').read_text(errors='replace')[-10000:] if (directory/'host.log').exists() else 'No host log')
+        raise
+Path('demand-ci.json').write_text(json.dumps(report,indent=2))

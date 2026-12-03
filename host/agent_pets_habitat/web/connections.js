@@ -67,6 +67,12 @@ async function refresh() {
   }
   el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
   if (data.preflight) el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
+  if (data.on_demand) {
+    el("status").textContent = "Starts with your coding agents · rests when you’re done";
+    el("login").closest("label").hidden = true;
+    for (const id of ["updates","download","uninstaller","device-update"]) el(id).hidden = true;
+    el("stop").textContent = "Pause Agent Pets";
+  }
   setupComplete = !!data.setup_complete;
   el("finish").textContent = setupComplete ? "Open habitat" : "Finish setup";
   const device = data.device || {};
@@ -74,10 +80,10 @@ async function refresh() {
   el("device-find").hidden = device.state === "connected";
   el("device-find").disabled = !key;
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
-  el("device-update").hidden = data.preflight || !device.can_update;
+  el("device-update").hidden = data.preflight || data.on_demand || !device.can_update;
   el("device-update").disabled = !key;
   el("login").checked = data.login;
-  el("uninstaller").hidden = data.preflight || !key || !data.version;
+  el("uninstaller").hidden = data.preflight || data.on_demand || !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();
     checkingTrust = true;

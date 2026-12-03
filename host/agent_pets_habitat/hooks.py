@@ -72,7 +72,12 @@ def _our_hook(handler, source):
 
 
 def expected_handler(source, state_dir):
-    argv = [*launch_command(), "--state-dir", str(state_dir), "hook", source]
+    demand = state_dir / "demand.json"
+    if demand.is_file():
+        settings=json.loads(demand.read_text(encoding="utf-8"))
+        launch=[settings["launcher"]]
+    else:launch=launch_command()
+    argv = [*launch, "--state-dir", str(state_dir), "hook", source]
     handler = {"type": "command", "statusMessage": STATUS, "timeout": 3}
     if source == "claude":
         handler.update(command=argv[0], args=argv[1:])
@@ -86,7 +91,7 @@ def expected_handler(source, state_dir):
 def owned_hook(handler, source, state_dir):
     if not _our_hook(handler, source):
         return False
-    if not (state_dir / "mac-preflight.json").is_file():
+    if not any((state_dir/name).is_file() for name in ("mac-preflight.json","demand.json","gift-setup.json")):
         return True
     try:
         args = handler.get("args") if source == "claude" else shlex.split(handler.get("command", ""))
@@ -158,7 +163,11 @@ def forward(source: str, state_dir: Path, stream) -> None:
                 from .presence import claude_owner, codex_owner
                 pid, start = claude_owner() if source == "claude" else codex_owner()
                 signal = replace(signal, owner_pid=pid, owner_start=start)
-            if (state_dir / "mac-preflight.json").is_file():
+            if (state_dir / "demand.json").is_file():
+                from .demand import enqueue_signal
+                if not enqueue_signal(state_dir,signal):return
+                return  # Durable inbox + launchd demand is sufficient; never wait for replay.
+            elif (state_dir / "mac-preflight.json").is_file():
                 from .mac_preflight import enqueue_signal
                 if not enqueue_signal(state_dir, signal):
                     return

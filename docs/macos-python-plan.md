@@ -16,9 +16,11 @@ installer, or permanently open Terminal/browser is part of this direction.
    deliberately disabled. Existing uv 0.13.9, Python 3.14, macOS 27.2.1, arm64.
    Mac model, Chrome version and exact Bluetooth backend remain unrecorded;
    cold first-hook launch and expiry are separate lifecycle acceptance items.
-2. **Web ownership prototype: in progress.** [Prototype checks](web-setup-prototype.md).
-   Firmware/build and automated protocol checks are separate from physical evidence.
-3. **Full lifecycle: pending.** Concurrency, failure recovery, owner tracking,
+2. **Web ownership prototype: passed by user report, 2026-12-03.** After installing
+   candidate 0.2.0a3 with firmware 0.2.2, the maker reported that the Mac Chrome
+   Connect/settings/Done/live pet/banner test all works. [Evidence and remaining checks](web-setup-prototype.md).
+   Browser update failure cases and exact Mac model/Chrome version remain separate.
+3. **Full lifecycle: in progress.** Concurrency, failure recovery, owner tracking,
    short per-session timeouts and transactional maintenance follow gate 1.
 4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
    bad images, lost ACKs, startup rollback and retained settings/bonds.

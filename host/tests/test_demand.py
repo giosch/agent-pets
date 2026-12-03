@@ -1,0 +1,134 @@
+from contextlib import contextmanager
+import json
+import sqlite3
+import threading
+from unittest.mock import patch
+
+import pytest
+from agent_pets_habitat import demand,inbox
+from agent_pets_habitat.adapters import Signal
+from agent_pets_habitat.lifetimes import Lifetimes
+from agent_pets_habitat.model import Habitat
+
+
+@pytest.fixture
+def profile(tmp_path,monkeypatch):
+    state=tmp_path/'profile';state.mkdir()
+    mutex=threading.RLock()
+    @contextmanager
+    def gate(_):
+        with mutex:yield
+    monkeypatch.setattr(demand,'gate',gate)
+    monkeypatch.setattr(demand,'login_epoch',lambda **_: 'login')
+    monkeypatch.setattr(demand,'awake_time',lambda:100.)
+    monkeypatch.setattr(demand,'activate',lambda *_:True)
+    demand.atomic(state/'demand.json',{'marker':demand.MARKER,'enabled':True,'paused':False,
+        'activation':'ready','generation':'a'*32,'epoch':'login','revision':0,'launcher':'/stable/agent-pets'})
+    return state
+
+
+def test_job_uses_only_queue_demand_not_login_discovery(profile):
+    value=demand.job(profile,profile.parent,'a'*32)
+    assert value['QueueDirectories']==[str(profile/'wake')]
+    assert not {'KeepAlive','RunAtLoad','StartInterval','AbandonProcessGroup'} & value.keys()
+    assert value['ThrottleInterval']==10
+
+
+def test_marker_precedes_commit_and_failed_registration_keeps_events(profile,monkeypatch):
+    original=inbox.enqueue
+    def commit(directory,signal,ingress):
+        assert demand.marker(directory,demand.config(directory)).exists()
+        return original(directory,signal,ingress)
+    monkeypatch.setattr(inbox,'enqueue',commit)
+    monkeypatch.setattr(demand,'activate',lambda *_:False)
+    assert demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+    assert inbox.pending(profile)
+    h=Habitat(lifetime=Lifetimes('login',clock=lambda:100.))
+    inbox.drain(profile,h)
+    assert h.snapshot()['sessions'][0]['id']=='codex:a'
+
+
+def test_concurrent_first_hooks_are_durable_and_have_one_wake_token(profile):
+    threads=[threading.Thread(target=demand.enqueue_signal,args=(profile,Signal('codex',str(i),'open'))) for i in range(12)]
+    for thread in threads:thread.start()
+    for thread in threads:thread.join()
+    assert len(list((profile/'wake').iterdir()))==1
+    h=Habitat(lifetime=Lifetimes('login',clock=lambda:100.))
+    inbox.drain(profile,h)
+    assert len(h.sessions)==12
+
+
+def test_hook_after_final_check_recreates_demand_and_is_replayed_once(profile):
+    settings=demand.config(profile);demand.create_demand(profile,settings)
+    assert demand.final_check(profile,0,False,generation='a'*32,now=100)
+    assert not (profile/'wake'/('a'*32)).exists()
+    # Old worker is now sending rest/closing handles. Its successor owns this event.
+    demand.enqueue_signal(profile,Signal('codex','new','prompt'))
+    assert (profile/'wake'/('a'*32)).exists()
+    h=Habitat(lifetime=Lifetimes('login',clock=lambda:100.))
+    inbox.drain(profile,h);inbox.drain(profile,h)
+    assert len(h.sessions)==1 and h.sequence==1
+    assert demand.marker(profile,demand.config(profile)).exists()
+
+
+def test_arrival_before_final_check_prevents_exit_even_if_another_drain_consumed_it(profile):
+    demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+    h=Habitat(lifetime=Lifetimes('login',clock=lambda:100.));inbox.drain(profile,h)
+    assert not demand.final_check(profile,0,False,generation='a'*32,now=100)
+
+
+def test_old_generation_never_clears_successor_token(profile):
+    settings=demand.config(profile);settings['generation']='b'*32
+    demand.atomic(profile/'demand.json',settings);demand.create_demand(profile,settings)
+    assert demand.final_check(profile,0,False,generation='a'*32,now=100)
+    assert demand.marker(profile,settings).exists()
+
+
+def test_pause_and_uninstall_gate_late_hooks_before_sqlite(profile):
+    demand.stop_ingress(profile,paused=True)
+    assert not demand.enqueue_signal(profile,Signal('codex','late','prompt'))
+    assert not (profile/'activity.sqlite3').exists()
+    demand.stop_ingress(profile,uninstall=True)
+    assert not demand.enqueue_signal(profile,Signal('codex','later','prompt'))
+    assert not (profile/'activity.sqlite3').exists()
+
+
+def test_quiescing_upgrade_accepts_ingress_without_activation(profile):
+    settings=demand.config(profile);settings['activation']='quiescing';demand.atomic(profile/'demand.json',settings)
+    with patch.object(demand,'activate') as activated:
+        assert demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+        activated.assert_not_called()
+    assert inbox.pending(profile)
+
+
+def test_circuit_keeps_backlog_but_does_not_recreate_watched_token(profile):
+    trip=profile/'tripped'/('a'*32);trip.parent.mkdir();trip.touch()
+    assert demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+    assert inbox.pending(profile)
+    assert not (profile/'wake').exists()
+
+
+def test_old_sqlite_schema_and_checkpoint_before_delete_crash(profile):
+    with sqlite3.connect(profile/'activity.sqlite3') as db:
+        db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT,observed REAL,payload TEXT)')
+    demand.enqueue_signal(profile,Signal('codex','a','prompt'))
+    h=Habitat(profile/'sessions.json',lifetime=Lifetimes('login',clock=lambda:100.))
+    # Simulate crash after checkpoint commit but before durable inbox deletion.
+    with sqlite3.connect(profile/'activity.sqlite3') as db:
+        generation=db.execute('SELECT generation FROM identity').fetchone()[0]
+        number,observed,payload,awake,epoch=db.execute('SELECT * FROM events').fetchone()
+    h.apply(Signal(**json.loads(payload)),(generation,number),observed,ingress={'awake':awake,'epoch':epoch})
+    restarted=Habitat(h.path,lifetime=h.lifetime)
+    inbox.drain(profile,restarted)
+    assert restarted.sequence==1 and not inbox.pending(profile)
+
+
+def test_onboarding_only_ends_on_verified_normal_usb_identity(profile):
+    settings=demand.config(profile);settings.update(hold_epoch='login',hold_until=1000)
+    demand.atomic(profile/'demand.json',settings)
+    info={'state':'connected','transport':'USB','usb_role':'web','board':'es3c35p','unit':'ECD61B3B2B88'}
+    assert not demand.enrollment_verified(profile,'login',info)
+    assert not demand.enrollment_verified(profile,'other',{**info,'usb_role':'live'})
+    assert demand.enrollment_verified(profile,'login',{**info,'usb_role':'live'})
+    assert demand.config(profile)['enrolled_unit']=='ECD61B3B2B88'
+    assert demand.config(profile)['hold_until']==0
