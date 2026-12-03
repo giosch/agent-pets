@@ -6,6 +6,8 @@ An animated desk companion for local Claude Code and Codex sessions, running on 
 
 The supported board is the **LCDWIKI ES3C35P**: 3.5-inch 320×480 ST77922 QSPI touch display, 16 MB flash, and 8 MB OPI PSRAM. Agent Pets renders in landscape at 480×320. Clawd, Patch Fox, and Monke share selectable scenery.
 
+[Print or rework the desk enclosure](hardware/desk-wedge/README.md) using the case models, hardware dimensions, and assembly guide.
+
 ## Set up your Mac and pet
 
 Open **[pets.giosch.com](https://pets.giosch.com/)** in Chrome and use its copyable, version-pinned install command. The device companion targets Apple-silicon macOS 15+ with existing uv and Python 3.14.
