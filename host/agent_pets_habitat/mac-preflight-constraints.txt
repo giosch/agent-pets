@@ -1,0 +1,8 @@
+# Resolved for CPython 3.14, Apple silicon, binary wheels only.
+bleak==3.1.0
+hidapi==0.15.0
+pyobjc-core==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-CoreBluetooth==13.1
+pyobjc-framework-libdispatch==13.1
+pyserial==3.5

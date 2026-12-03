@@ -10,7 +10,7 @@ import sys
 import time
 import webbrowser
 
-from .hooks import _our_hook, config_path, expected_handler, launch_command
+from .hooks import _our_hook, owned_hook, config_path, expected_handler, launch_command
 from .adapters import HOOKS
 
 
@@ -61,7 +61,7 @@ def integration(source, directory):
         groups = settings.get("hooks", {})
         found = []
         for event in HOOKS[source]:
-            handlers = [h for g in groups.get(event, []) for h in g.get("hooks", []) if _our_hook(h, source)]
+            handlers = [h for g in groups.get(event, []) for h in g.get("hooks", []) if owned_hook(h, source, directory)]
             found.append(handlers)
         if all(items == [expected] for items in found):
             state = "installed"

@@ -60,7 +60,13 @@ async function refresh() {
   const res = await fetch("/v1/connections", {cache:"no-store"});
   if (!res.ok) throw Error("Connections are unavailable.");
   const data = await res.json();
+  if (data.preflight) {
+    el("login").closest("label").hidden = true;
+    for (const id of ["finish", "updates", "download", "uninstaller", "device-update"]) el(id).hidden = true;
+    el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
+  }
   el("status").textContent = "Agent Pets is running" + (data.version ? " · v" + data.version : "");
+  if (data.preflight) el("status").textContent = "Managed-Mac feasibility test · stops after 15 minutes";
   setupComplete = !!data.setup_complete;
   el("finish").textContent = setupComplete ? "Open habitat" : "Finish setup";
   const device = data.device || {};
@@ -68,10 +74,10 @@ async function refresh() {
   el("device-find").hidden = device.state === "connected";
   el("device-find").disabled = !key;
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
-  el("device-update").hidden = !device.can_update;
+  el("device-update").hidden = data.preflight || !device.can_update;
   el("device-update").disabled = !key;
   el("login").checked = data.login;
-  el("uninstaller").hidden = !key || !data.version;
+  el("uninstaller").hidden = data.preflight || !key || !data.version;
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();
     checkingTrust = true;

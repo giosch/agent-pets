@@ -369,6 +369,10 @@ class Companion:
                                 else:
                                     await send_record(link, record, sequence)
                                 updates.accepted(state)
+                                if (self.directory / "mac-preflight.json").is_file():
+                                    from .mac_preflight import record_ack
+                                    with suppress(OSError):
+                                        record_ack(self.directory, link.kind)
                             except RecordRejected:
                                 if not updates.resync_after_rejection():
                                     raise

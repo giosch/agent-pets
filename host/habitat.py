@@ -96,6 +96,13 @@ def main():
     commands.add_parser("unregister", help="Remove installed hooks and sign-in startup")
     setup = commands.add_parser("desktop-install", help="Install or update this bundled desktop release")
     setup.add_argument("--no-open", action="store_true")
+    preflight = commands.add_parser("setup", help="Set up the managed-Mac Python feasibility candidate")
+    preflight.add_argument("--preflight", action="store_true", required=True,
+                           help="Use the isolated, 15-minute Mac feasibility profile")
+    preflight.add_argument("--sha256", help="Pinned wheel SHA-256 from the candidate's install command")
+    probe = commands.add_parser("mac-preflight", help="Inspect or remove the managed-Mac feasibility candidate")
+    probe.add_argument("action", choices=("status", "open", "arm", "stop", "remove"))
+    commands.add_parser("mac-preflight-worker", help=argparse.SUPPRESS)
     commands.add_parser("rollback-desktop", help="Restore the previous installed release")
     uninstall = commands.add_parser("uninstall-desktop", help="Uninstall the desktop app")
     uninstall.add_argument("--purge-data", action="store_true", help="Also erase saved sessions and installed packs")
@@ -127,7 +134,15 @@ def main():
     install.add_argument("archive", type=Path)
     args = parser.parse_args()
     directory = args.state_dir.expanduser().resolve()
-    if args.command == "bluetooth-display":
+    if args.command in {"setup", "mac-preflight", "mac-preflight-worker"}:
+        from agent_pets_habitat import mac_preflight
+        if args.command == "setup":
+            mac_preflight.setup(args.sha256)
+        elif args.command == "mac-preflight-worker":
+            mac_preflight.worker(directory)
+        else:
+            mac_preflight.command(args.action)
+    elif args.command == "bluetooth-display":
         from agent_pets_habitat.device_display import run
         run(directory, args.url, args.address, args.transport, args.serial)
     elif args.command == "serial-display":

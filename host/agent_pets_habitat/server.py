@@ -44,6 +44,10 @@ class HabitatServer(ThreadingHTTPServer):
             from .inbox import drain
             with self.inbox_lock:
                 drain(self.directory, self.habitat)
+                if (self.directory / "mac-preflight.json").is_file():
+                    from .mac_preflight import record_events
+                    with self.habitat.lock:
+                        record_events(self.directory, self.habitat.last_events)
 
     def service_actions(self):
         if time.monotonic() >= self.next_drain:
@@ -104,7 +108,9 @@ class Handler(BaseHTTPRequestHandler):
             with host.habitat.lock:
                 count = len(host.habitat.listeners)
                 last = dict(host.habitat.last_events)
-            data = {"displays": count, "login": login(host.directory), "version": installed_version(),
+            preflight = (host.directory / "mac-preflight.json").is_file()
+            data = {"displays": count, "login": False if preflight else login(host.directory),
+                    "preflight": preflight, "version": installed_version(),
                     "setup_complete": (host.directory / "setup-complete").exists(),
                     "device": host.companion.snapshot() if hasattr(host, "companion") else {},
                     "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
@@ -168,6 +174,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request")
             data = json.loads(self.rfile.read(length))
             action, source = data["action"], data.get("source")
+            if (host.directory / "mac-preflight.json").is_file():
+                if action not in {"install", "remove", "probe", "trust", "device-pair", "device-find", "stop"}:
+                    raise ValueError("This action is disabled in the bounded Mac preflight")
+                if action == "stop":
+                    from .mac_preflight import atomic, gate, read
+                    with gate(host.directory):
+                        config = read(host.directory / "mac-preflight.json", {})
+                        config["enabled"] = False
+                        config["registering"] = False
+                        atomic(host.directory / "mac-preflight.json", config)
             with host.settings_lock:
                 result = {}
                 if action in {"install", "remove", "probe"} and source in {"claude", "codex"}:

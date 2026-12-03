@@ -1,0 +1,89 @@
+# On-demand Python gift: accepted implementation plan
+
+Accepted 2026-12-03, reviewed with Astra. Target: Apple silicon, macOS 15+,
+Codex and Claude Code CLI plus desktop/editor clients. The maker's managed Mac
+reports macOS 27.2.1, arm64, existing Homebrew uv 0.13.9 and Python 3.14.
+The unsigned DMG is blocked there with no Open Anyway exception. No paid
+Developer Program membership, security-policy changes, sudo, curl-piped shell
+installer, or permanently open Terminal/browser is part of this direction.
+
+## Acceptance gates and current status
+
+1. **Managed Mac: pending.** An isolated Python 3.14 preflight candidate exercises
+   the real companion/native libraries through launchd. See [the manual test](mac-preflight.md).
+   A successful foreground or CI import is not proof of background Bluetooth.
+2. **Web ownership prototype: not started.** Do not expand firmware/public-site
+   changes until the real managed-Mac test passes.
+3. **Full lifecycle: pending.** Concurrency, failure recovery, owner tracking,
+   short per-session timeouts and transactional maintenance follow gate 1.
+4. **Browser A/B updates: pending.** Test both management-aware slots, disconnect,
+   bad images, lost ACKs, startup rollback and retained settings/bonds.
+5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
+   offline updates, no idle process, sleep/logout recovery, and battery-fitted
+   assembled-case physical recovery. Promote the exact accepted artifacts.
+
+The preflight is deliberately **not the final lifecycle implementation**. Its
+separate job is explicitly kickstarted on demand, has no automatic restart
+condition, uses a separate profile/runtime, and ends after 15 minutes. It cannot
+change login startup, uninstall the desktop app, finish hardware setup or flash
+firmware. Test-only cleanup leaves its diagnostic profile but removes its runtime.
+
+## Production lifecycle to implement after gate 1
+
+- One shared companion per user. First hook registers a launchd job stored outside
+  automatic login discovery. QueueDirectories demand; no RunAtLoad or unconditional
+  KeepAlive. No companion process or polling at rest.
+- Short hooks normalize and durably enqueue before requesting wake. A producer/exit
+  gate plus singleton worker lock closes enqueue/start/shutdown races. Failed first
+  registration preserves events for later demand. Private authenticated loopback
+  control is retained; the public website does not access it.
+- Any hook reconciles all sessions, but refreshes only its own session's evidence.
+  Explicit end or exact owner exit releases a session. A verified dedicated owner
+  pins a quiet session. Shared IDE process existence does not prove a chat is open.
+- Unverified sessions park after **5 awake minutes ready** or **60 awake minutes
+  working/waiting**. Preserve pending state; any valid later event may restore the
+  same pet. Sleep, browser polls, heartbeats and unrelated sessions do not reset
+  these budgets. Park prior-login state before publishing.
+- After the final hold ends, use **60 seconds** grace and a final locked check,
+  acknowledge intentional rest, close all handles and exit. Missing hardware does
+  not extend lifetime. Retain USB preference and stable HID/GATT fallback until
+  disconnect; send a fresh snapshot after connecting/switching.
+- Three unhealthy starts per five minutes; ten-second throttle; 20-second local
+  control/inbox readiness deadline. Preserve ingress and stop retry loops. Explicit
+  retry or fresh demand after cooldown recovers. No permanent external watchdog:
+  silent native hard hangs may wait for another hook or explicit command.
+
+## Website and device ownership
+
+- First welcome enters Web setup. Subsequently: pet Settings -> Web setup ->
+  pets.giosch.com in Chrome -> Connect -> configure/update -> Done.
+- Persist management mode and restart with a distinguishable USB product string,
+  keeping VID/PID/unit identity. Companion excludes that identity before opening;
+  firmware rejects live USB/Bluetooth scene writes. Hooks may continue aggregating.
+- Preserve management through OTA boot/verification. Done returns to normal USB;
+  active companion restores a full snapshot. Safe on-device exit covers an abandoned
+  tab. Intentional rest is separate from unexpected disconnection.
+- Capability-negotiate role, existing device settings, Web setup completion and
+  intentional rest. Preserve scene framing and existing fw_begin/chunk/finish/abort.
+- One recipient updater, implemented in browser JS using safe existing A/B OTA,
+  never erase-first ROM flashing. Validate full size/SHA/model/layout first;
+  confirm same unit and expected build afterward. No false success or auto-reflash.
+- Release versioned UI/manifest/image together on Pages and cache as an offline
+  bundle. Bundle identical assets in Python for optional local static serving after
+  cache eviction; this is the same updater, not a localhost bridge.
+
+## Setup, maintenance and compatibility
+
+- One version-pinned uv command starts setup, using existing Python 3.14 with
+  binary USB/Bluetooth dependencies. Stable launcher/hook paths and versioned
+  runtime environments; no hook paths into disposable uvx cache.
+- CLI installs/repairs hooks while preserving unrelated configuration and guiding
+  client approvals. A **15-minute** onboarding hold waits for verified normal USB
+  after website Done. One pet or explicit selection; confirmed enrollment and
+  wireless consent before unplugging. No silent unit substitution or bond erasure.
+- Stage/check upgrades, quiesce activation, switch atomically, roll back on failure,
+  restore demand. Keep lifecycle side metadata compatible with old session readers.
+  Pause blocks wake; uninstall gates delayed hooks before removing owned resources.
+- Preserve other desktop-channel behavior. No accounts, telemetry or custom backend.
+- If managed-Mac access or Web ownership fails, stop and revisit that mechanism.
+  Working USB, Bluetooth, both coding agents and safe ordinary updates remain required.

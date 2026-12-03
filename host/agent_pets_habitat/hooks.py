@@ -83,6 +83,18 @@ def expected_handler(source, state_dir):
     return handler
 
 
+def owned_hook(handler, source, state_dir):
+    if not _our_hook(handler, source):
+        return False
+    if not (state_dir / "mac-preflight.json").is_file():
+        return True
+    try:
+        args = handler.get("args") if source == "claude" else shlex.split(handler.get("command", ""))
+        return str(state_dir) in (args or [])
+    except (ValueError, TypeError):
+        return False
+
+
 def configure(source: str, state_dir: Path, *, remove: bool = False, path: Path | None = None):
     path = path or config_path(source)
     settings = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
@@ -103,7 +115,7 @@ def configure(source: str, state_dir: Path, *, remove: bool = False, path: Path 
             if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
                 kept.append(group)
                 continue
-            others = [h for h in group["hooks"] if not _our_hook(h, source)]
+            others = [h for h in group["hooks"] if not owned_hook(h, source, state_dir)]
             if others == group["hooks"]:
                 kept.append(group)
             elif others:
@@ -146,7 +158,12 @@ def forward(source: str, state_dir: Path, stream) -> None:
                 from .presence import claude_owner, codex_owner
                 pid, start = claude_owner() if source == "claude" else codex_owner()
                 signal = replace(signal, owner_pid=pid, owner_start=start)
-            enqueue(state_dir, signal)
+            if (state_dir / "mac-preflight.json").is_file():
+                from .mac_preflight import enqueue_signal
+                if not enqueue_signal(state_dir, signal):
+                    return
+            else:
+                enqueue(state_dir, signal)
             if not info:
                 return
         connection = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=0.8)

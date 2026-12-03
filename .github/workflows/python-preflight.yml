@@ -1,0 +1,41 @@
+name: Python Mac preflight candidate
+on:
+  push:
+    branches: ['codex/python-preflight']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: python-mac-preflight
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+      - name: Test and build the Python-only candidate
+        run: |
+          test "$(uname -m)" = arm64
+          python -m pip install --only-binary=:all: pytest build hatchling -r host/agent_pets_habitat/mac-preflight-constraints.txt
+          PYTHONPATH=host python -m pytest host/tests/test_mac_preflight.py host/tests/test_gift_companion.py host/tests/test_habitat.py host/tests/test_desktop.py -q
+          python -m build --wheel --no-isolation --outdir candidate
+          shasum -a 256 candidate/*.whl > candidate/SHA256SUMS
+      - name: Exercise the installed native runtime and actual demand job
+        run: |
+          wheel=$(python -c 'from pathlib import Path; print(next(Path("candidate").glob("*.whl")).resolve().as_uri())')
+          uv tool install --python 3.14 "agent-pets-habitat @ $wheel"
+          "$(uv tool dir)/agent-pets-habitat/bin/python" desktop/smoke_python_preflight.py
+          cp preflight-ci.json candidate/
+          python tools/preflight_install_command.py candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-mac-preflight
+          path: candidate/
