@@ -72,7 +72,8 @@ def recover(directory,root):
         demand.atomic(directory/'demand.json',previous)
     else:
         demand.atomic(directory/'demand.json',{'marker':demand.MARKER,'enabled':False,'paused':True,
-            'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(root/'agent-pets')})
+            'activation':'stopping','generation':uuid.uuid4().hex,'launcher':str(root/'agent-pets'),
+            'directory':str(directory),'runner':str(root/'demand-runner')})
     restore_hooks(directory,value)
     if installed and previous.get('enabled') and not previous.get('paused'):
         from .inbox import pending

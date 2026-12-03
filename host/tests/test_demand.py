@@ -157,3 +157,11 @@ def test_previous_login_registration_lease_cannot_suppress_first_hook(profile,mo
     with patch.object(demand,'activate',return_value=True) as activate:
         assert demand.enqueue_signal(profile,Signal('codex','a','prompt'))
         activate.assert_called_once()
+
+
+def test_interrupted_generation_rotation_can_be_repaired(profile,monkeypatch):
+    monkeypatch.setattr(demand,'_bootout',lambda *_,**__:None)
+    settings=demand.config(profile);settings['activation']='registering'
+    demand.atomic(profile/'demand.json',settings)
+    updated=demand.rotate(profile,'a'*32)
+    assert updated['activation']=='ready' and updated['generation']!='a'*32

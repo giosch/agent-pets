@@ -34,6 +34,8 @@ def wait(predicate,seconds=25):
 
 report={'hardware_and_tcc':'not tested on CI','architecture':architecture,'target_architecture':architecture=='arm64'}
 directory=gift.profile();root=gift.install_root()
+os.environ['CODEX_HOME']=str(Path.cwd()/'demand-ci-profiles/codex')
+os.environ['CLAUDE_CONFIG_DIR']=str(Path.cwd()/'demand-ci-profiles/claude')
 try:
     settings=gift.setup(no_open=True)
     info=gift.verified_worker(directory,settings)
@@ -41,19 +43,50 @@ try:
     report.update(installed_python=runtime['python'],gui_epoch=runtime['epoch'],launchd_pid_verified=True)
     group=subprocess.run(['/bin/ps','-p',str(info['pid']),'-o','pgid='],capture_output=True,text=True,check=True).stdout.strip()
     assert group==str(info['pid']),'Startup watchdog must be confined to its own job group'
+    import urllib.request
+    with urllib.request.urlopen(f"http://127.0.0.1:{info['port']}/v1/connections") as reply:
+        profiles=json.load(reply)['agents']
+    assert profiles['codex']['profile']==str(Path(os.environ['CODEX_HOME'])/'hooks.json')
+    assert profiles['claude']['profile']==str(Path(os.environ['CLAUDE_CONFIG_DIR'])/'settings.json')
+    report['custom_hook_profiles_restored_in_worker']=True
     with demand.gate(directory):
         current=demand.config(directory);current['hold_until']=0;demand.atomic(directory/'demand.json',current)
     # Real default 60-second grace, with no display. No shortened production timer.
     wait(lambda:not control(directory,'ping'),80)
     wait(lambda:not demand.read(directory/'runtime.json',{}).get('ready'),5)
+    def group_gone():
+        try:os.killpg(info['pid'],0);return False
+        except ProcessLookupError:return True
+    wait(group_gone,5)
     assert not list((directory/'wake').glob('*/run'))
     report['idle_exit_with_no_display']=True
+    report['no_process_group_at_rest']=True
     gift.command('pause')
     assert not demand.enqueue_signal(directory,Signal('codex','blocked','prompt'))
     report['pause_blocks_ingress']=True
     gift.command('resume')
     current=demand.config(directory);gift.verified_worker(directory,current)
     report['resume_verified']=True
+    control(directory,'stop')  # The browser Stop action's 'stopping' state.
+    wait(lambda:demand.config(directory).get('paused'))
+    gift.command('resume')
+    current=demand.config(directory);gift.verified_worker(directory,current)
+    report['browser_stop_resume_verified']=True
+
+    # Fail after the attempted generation registered; compensation must unload it.
+    from unittest.mock import patch
+    saved_generation=current['generation']
+    try:
+        with patch.object(gift,'verified_worker',side_effect=RuntimeError('injected activation failure')):
+            gift.setup(no_open=True)
+    except RuntimeError as error:
+        assert 'injected activation failure' in str(error)
+    else:raise AssertionError('Fault injection did not fail')
+    current=demand.config(directory)
+    assert current['generation']==saved_generation
+    gift.verified_worker(directory,current)
+    assert not (directory/'transaction.json').exists()
+    report['failed_upgrade_restored_runtime_and_job']=True
     gift.command('pause')
 
     # The target interpreter cannot load even stdlib: the shell must still cap retries.

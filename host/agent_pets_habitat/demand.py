@@ -146,7 +146,7 @@ def enqueue_signal(directory,signal):
             settings['register_until']=stamp+2
             settings['register_epoch']=epoch
             atomic(directory/'demand.json',settings)
-    if not run and settings.get('activation')=='repair' and signal.kind in SUBSTANTIVE:
+    if not run and settings.get('activation') in {'repair','registering'} and signal.kind in SUBSTANTIVE:
         try:settings=rotate(directory,settings['generation'],nonblocking=True);run=bool(settings)
         except (OSError,RuntimeError,subprocess.SubprocessError):pass
     elif not run and settings.get('activation')=='ready' and tripped.exists() and signal.kind in SUBSTANTIVE:
@@ -215,7 +215,7 @@ def _rotate(directory,expected_generation,*,allow_paused=False,timeout=2):
         settings=config(directory)
         if (settings.get('generation')!=expected_generation or not settings.get('enabled') or
                 settings.get('paused') and not allow_paused or
-                settings.get('activation') not in ({'ready','repair','quiescing','stopping'} if allow_paused else {'ready','repair'})):return None
+                settings.get('activation') not in ({'ready','repair','registering','quiescing','stopping'} if allow_paused else {'ready','repair','registering'})):return None
         previous=dict(settings)
         settings['activation']='registering'
         atomic(directory/'demand.json',settings)
