@@ -1,6 +1,7 @@
 # Firmware update QA: hardware evidence
 
-Gate 4 of the [accepted plan](macos-python-plan.md). **Partial, 2026-12-03.**
+Gate 4 of the [accepted plan](macos-python-plan.md). **Hardware and background
+cache checks passed, 2026-12-03; interactive Mac browser acceptance pending.**
 The assembled, battery-fitted ES3C35P was connected to the maker's Windows PC.
 Unit `ECD61B3B2B88`, 16 MiB flash, frozen `ab4m-v1` layout, two 4 MiB app slots.
 The initial firmware was **0.2.2 / web-prototype-3 in app1**, normal USB role.
@@ -19,10 +20,9 @@ before testing. The normal application, bootloader, partition table and NVS are 
 ROM-erased or factory-flashed during these checks; update commands target the spare
 application slot.
 
-Local reports are retained in the maker workspace's `.debug/web-update-qa/`:
-`initial.json`, `web-baseline.json`, `negative-checks.json`,
-`update-intent-0.2.3.json`, `update-0.2.3.json` and `normal-mode-after.json`.
-The workspace also retains the maker harness, image build logs and metadata.
+Completed [evidence reports](qa/2026-12-03-firmware/) are tracked in this checkout.
+The maker workspace's `.debug/web-update-qa/` also retains the initial readings,
+transfer intents, harness, image build logs and metadata.
 
 ## Passed checks
 
@@ -36,11 +36,19 @@ The workspace also retains the maker harness, image build logs and metadata.
 | Cancellation | Abort completed without selecting a new boot slot. |
 | Complete image with deliberately wrong declared SHA-256 | Device rejected finish; active firmware stayed unchanged. |
 | USB transport closed during a partial transfer | Device timed out after 15 seconds; same firmware/slot returned. |
-| Lost first chunk ACK and lost final ACK during a valid update | One begin and one finish; identical chunk retry; same unit reconnected with the expected version/build in the other slot. |
+| Lost first chunk ACK and lost final ACK during each valid update | One begin and one finish per update; identical chunk retry; same unit reconnected with the expected version/build in the other slot. |
+| Failed startup after an explicitly acknowledged installation | Watchdog/bootloader returned to the previous healthy version and slot; the failed version was never confirmed as success. |
+| Known-good baseline provisioning | The exact pinned 0.2.2 image was installed, booted and verified in both app slots. |
 
-The successful transfer changed **app1 / 0.2.2 / web-prototype-3** to
-**app0 / 0.2.3 / web-update-qa-1**. The update stayed in Web setup through reboot
-and verification. Device-local startup completed without a Mac connected.
+The two successful transfers changed **app1 / 0.2.2 / web-prototype-3** to
+**app0 / 0.2.3 / web-update-qa-1**, then **app1 / 0.2.4 / web-update-qa-2**.
+Web setup persisted through each reboot and verification. Device-local startup
+completed without a Mac connected.
+
+The failed-startup probe was repeated with a stricter acknowledgement assertion:
+`fw_finish` explicitly acknowledged all **3,222,512 bytes**, before the device-local
+watchdog and bootloader restored **0.2.4 in app1**. Same unit, same previous slot,
+unchanged preferences; `verifyUpdate` rejected 0.2.99 as an unconfirmed target.
 
 All eight recorded preferences matched before and after the checks: brightness 100,
 volume 95, unmuted, voice disabled, idle timeout 5 minutes, battery fitted,
@@ -48,11 +56,28 @@ character index 2 and scenery index 0. Done then restored normal USB identity an
 cleared the welcome state; brightness, audio and battery settings were checked
 again in normal mode. All USB test handles and the temporary static QA server closed.
 
+## Background browser check
+
+To avoid desktop input while the maker was gaming, testing used hidden in-app
+browser tabs. The public page saved its verified release for offline use. The
+identical bundled 0.2.2 application and image were then saved from a loopback-only
+static server. After that server stopped and its listening socket disappeared,
+a browser reload still loaded the page and completed firmware metadata/image
+validation. This proves cached page and complete-image availability with the origin
+offline; it does not prove a USB update from Chrome while offline.
+
+The in-app browser's USB request remained pending at device selection. The tab was
+closed without using desktop input. Actual Chrome port selection, transfer and
+post-reboot reconnect remain manual acceptance items. The production protocol
+SHA-256 was `9bda8729d223cf5a10e9f641854b4c4ebe37e311b979b8af0f1eb040723d9bdb`,
+identical to the published Python 0.2.0a5 browser bundle.
+
 ## Image identities
 
-These are local test artifacts, not promoted recipient releases. Healthy test images
-use the current firmware source with version/build metadata changed. The separately
-named rollback probe deliberately makes the startup health check fail.
+These are QA artifacts, not promoted recipient releases. The healthy 0.2.4 image is
+available on the versioned [Mac update test page](https://pets.giosch.com/device/releases/web-update-qa-2/).
+Healthy images use the current firmware source with version/build metadata changed.
+The strictly local rollback probe deliberately makes the startup health check fail.
 
 | Image | Size | SHA-256 |
 |---|---:|---|
@@ -62,21 +87,22 @@ named rollback probe deliberately makes the startup health check fail.
 
 Built with installed ESP32 Arduino core 3.3.13, LovyanGFX 1.3.0 and NimBLE-Arduino
 2.5.2. The rollback probe remains outside all release/recipient firmware directories
-and was not flashed or served by the browser QA server in this session.
+and was never served or published as a recipient download. It was installed only
+for the controlled failed-startup trials, then replaced by the verified baseline.
 
 ## Still required
 
-- Second successful update exercising app1 and verification of preserved preferences.
-- Current-firmware failed-startup/watchdog rollback trial. An older 0.1.99 rollback
-  trial passed previously; that does not count as this build's acceptance.
-- Chrome UI update, actual tab closure during transfer, reconnection and offline
-  cached update. Windows Computer Use stopped because its browser safety check
-  could not reliably determine Chrome's current URL. No browser update was attempted
-  after that stop; the in-progress USB test was allowed to finish safely.
+- Chrome UI update, actual tab closure during transfer, reconnection and an offline
+  cached USB update. Native Windows browser control stopped at its URL safety guard;
+  hidden tabs subsequently covered caching but exposed no usable USB picker.
 - Mac wireless reconnect without re-pairing after updates, proving existing bonds.
-- Provision and verify a management-capable known-good baseline in both bootable slots.
 - Battery-fitted assembled-case ROM recovery and final recipient artifact promotion.
 
-The device currently runs **0.2.3 / web-update-qa-1 in app0**, in normal mode.
-The published Python/browser bundle still carries the known-good **0.2.2** baseline.
-Gate 4 and final handover remain incomplete.
+The device currently runs **0.2.2 / web-prototype-3 in app1**, in normal mode;
+the same known-good image booted and verified in **app0** immediately beforehand.
+The published Python/browser bundle carries that identical 0.2.2 image. Gate 4's
+interactive Mac checks and final handover remain incomplete.
+
+Use the [short Mac firmware checklist](mac-firmware-update-qa.md) when the maker is
+ready for the remaining browser and Bluetooth checks. It is not necessary to stop
+using the Windows PC for those Mac-side steps.

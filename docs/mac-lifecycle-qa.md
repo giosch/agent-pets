@@ -116,6 +116,9 @@ uninstall, plus the same lifecycle/failure checks above.
 Its SHA-256 is `0ddf4982a8776f10175838578b9b3d7df342fe61ecc1795a30a4ce5b4a0ba279`.
 [Current artifact](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a5).
 Physical acceptance is recorded for a4; the cleanup release is a separate build.
+The ARM job in this run ended cancelled before executing any steps; the passing
+Intel smoke report is not an ARM CI result. The final target-Mac check remains
+manual.
 
 That Intel result does **not** establish Apple-silicon native library compatibility,
 physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the

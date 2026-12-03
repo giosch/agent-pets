@@ -1,0 +1,65 @@
+{
+  "before": {
+    "event": "device_info",
+    "request_id": "0b0ff38a40730b92e5645e025f426077",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "unit": "ECD61B3B2B88",
+    "firmware": "0.2.2",
+    "build": "web-prototype-3",
+    "protocol": 1,
+    "update": 1,
+    "welcome": true,
+    "usb_role": "web",
+    "updating": false,
+    "reboot_pending": false,
+    "slot": "app1",
+    "capabilities": {
+      "web_setup": 1,
+      "settings": 1,
+      "intentional_rest": 1
+    }
+  },
+  "after": {
+    "event": "device_info",
+    "request_id": "a98e50e5dc895ae609b315b2f9a7d813",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "unit": "ECD61B3B2B88",
+    "firmware": "0.2.2",
+    "build": "web-prototype-3",
+    "protocol": 1,
+    "update": 1,
+    "welcome": true,
+    "usb_role": "web",
+    "updating": false,
+    "reboot_pending": false,
+    "slot": "app1",
+    "capabilities": {
+      "web_setup": 1,
+      "settings": 1,
+      "intentional_rest": 1
+    }
+  },
+  "settings": {
+    "brightness": 100,
+    "volume": 95,
+    "muted": false,
+    "voice": false,
+    "idle_minutes": 5,
+    "battery_installed": true,
+    "character": 2,
+    "scenery": 0
+  },
+  "cases": [
+    "corrupt rejected before serial writes",
+    "truncated rejected before serial writes",
+    "wrong-board rejected before serial writes",
+    "device rejected wrong board, layout and oversized begin",
+    "duplicate chunk was idempotent; wrong offset and premature finish rejected",
+    "device rejected modified embedded model identity",
+    "explicit cancellation aborted without selecting a slot",
+    "complete transfer with incorrect declared SHA rejected at finish",
+    "transport closure timed out without reboot or changed preferences"
+  ]
+}

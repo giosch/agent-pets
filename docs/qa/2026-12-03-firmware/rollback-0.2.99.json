@@ -1,0 +1,65 @@
+{
+  "before": {
+    "event": "device_info",
+    "request_id": "f82f4a10b1b4fbdeb6f07c001f5cdf41",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "unit": "ECD61B3B2B88",
+    "firmware": "0.2.4",
+    "build": "web-update-qa-2",
+    "protocol": 1,
+    "update": 1,
+    "welcome": true,
+    "usb_role": "web",
+    "updating": false,
+    "reboot_pending": false,
+    "slot": "app1",
+    "capabilities": {
+      "web_setup": 1,
+      "settings": 1,
+      "intentional_rest": 1
+    }
+  },
+  "after": {
+    "event": "device_info",
+    "request_id": "96b85c22a5fff8badd49a361839fa205",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "unit": "ECD61B3B2B88",
+    "firmware": "0.2.4",
+    "build": "web-update-qa-2",
+    "protocol": 1,
+    "update": 1,
+    "welcome": true,
+    "usb_role": "web",
+    "updating": false,
+    "reboot_pending": false,
+    "slot": "app1",
+    "capabilities": {
+      "web_setup": 1,
+      "settings": 1,
+      "intentional_rest": 1
+    }
+  },
+  "settings": {
+    "brightness": 100,
+    "volume": 95,
+    "muted": false,
+    "voice": false,
+    "idle_minutes": 5,
+    "battery_installed": true,
+    "character": 2,
+    "scenery": 0
+  },
+  "counts": {
+    "begin": 1,
+    "finish": 1,
+    "finish_ack": {
+      "ok": true,
+      "offset": 3222512
+    }
+  },
+  "chunk_ack_retried": false,
+  "expected_update_confirmed": false,
+  "rollback": true
+}
