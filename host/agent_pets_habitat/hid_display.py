@@ -4,6 +4,10 @@ import json
 import importlib
 import sys
 import time
+import asyncio
+from concurrent.futures import Future
+from queue import Empty, Queue
+import threading
 
 from .bluetooth_display import RecordRejected, packet
 
@@ -22,11 +26,57 @@ def load_hid():
     # Cython hidapi's Linux wheels ship separate libusb and hidraw modules.
     # Bluetooth devices require hidraw; libusb cannot enumerate them.
     module = "hidraw" if sys.platform == "linux" else "hid"
+    # Import initializes the Darwin manager on the current CFRunLoop. An
+    # executor's run loop dies before hidapi's interpreter-exit finalizer does.
+    if sys.platform == "darwin" and module not in sys.modules and threading.current_thread() is not threading.main_thread():
+        raise OSError("Initialize macOS HID discovery on the main thread")
     try:
         return importlib.import_module(module)
     except ImportError as error:
         raise OSError('Install HID support with pip install "hidapi>=0.15,<0.16"'
                       + (" (Linux requires the hidraw module)" if module == "hidraw" else "")) from error
+
+
+class MacHidDiscovery:
+    """Queue only discovery onto the live main CFRunLoop; device I/O stays async."""
+
+    def __init__(self):
+        self.requests = Queue()
+        self.lock = threading.Lock()
+        self.closed = False
+
+    async def find(self, serial=None):
+        future = Future()
+        with self.lock:
+            if self.closed:
+                raise asyncio.CancelledError
+            self.requests.put((future, serial))
+        return await asyncio.wrap_future(future)
+
+    def poll(self):
+        if threading.current_thread() is not threading.main_thread():
+            return  # The gift HTTP server runs elsewhere; its worker owns this.
+        while True:
+            try:
+                future, serial = self.requests.get_nowait()
+            except Empty:
+                return
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(candidates(load_hid(), serial))
+            except Exception as error:
+                future.set_exception(error)
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            while True:
+                try:
+                    future, _ = self.requests.get_nowait()
+                except Empty:
+                    return
+                future.cancel()
 
 
 def fragments(record, sequence):
@@ -90,9 +140,10 @@ class HidDisplay:
         self.connected = True
 
     @classmethod
-    def open(cls, serial=None, unit=None):
+    def open(cls, serial=None, unit=None, matches=None):
         hid = load_hid()
-        matches = candidates(hid, serial)
+        if matches is None:
+            matches = candidates(hid, serial)
         if not matches:
             return None
         if unit is None and len(matches) > 1:

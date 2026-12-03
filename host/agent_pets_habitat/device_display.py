@@ -9,7 +9,7 @@ import threading
 
 from agent_pets_daemon.session_store import write_json_atomic
 from .bluetooth_display import SERVICE_UUID, RX_UUID, TX_UUID, RecordRejected, paired_devices, select_paired_device, send_snapshot
-from .hid_display import HidDisplay
+from .hid_display import HidDisplay, candidates, load_hid
 from .serial_display import DisplayState, DisplayUpdates, read_events
 
 
@@ -23,6 +23,13 @@ async def hid_call(function, *args):
             await task
         finally:
             raise
+
+
+async def open_hid(serial=None):
+    # This standalone command owns the main asyncio loop. The companion instead
+    # requests discovery from its main worker because its asyncio loop is a thread.
+    matches = candidates(load_hid(), serial) if sys.platform == "darwin" else None
+    return await hid_call(HidDisplay.open, serial, None, matches)
 
 
 async def find_gatt(address=None, preferred=None):
@@ -100,7 +107,7 @@ async def stream(display, directory, url, next_sequence, transport, serial, hid_
                     # Only leave working GATT after HID opens and passes its
                     # capability handshake. A missing/denied HID stays on GATT.
                     try:
-                        probe = await hid_call(HidDisplay.open, serial)
+                        probe = await open_hid(serial)
                         if probe:
                             await hid_call(probe.close)
                             print("Native HID is ready; switching from GATT", flush=True)
@@ -161,7 +168,7 @@ async def run_loop(directory, url=None, address=None, transport="auto", serial=N
         try:
             if transport != "gatt" and asyncio.get_running_loop().time() >= hid_retry:
                 try:
-                    display = await hid_call(HidDisplay.open, serial)
+                    display = await open_hid(serial)
                     if display:
                         waiting = False
                         await stream(display, directory, url, next_sequence, transport, serial)

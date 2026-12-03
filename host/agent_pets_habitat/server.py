@@ -53,6 +53,8 @@ class HabitatServer(ThreadingHTTPServer):
                         record_events(self.directory, self.habitat.last_events)
 
     def service_actions(self):
+        companion = getattr(self, 'companion', None)
+        if companion:companion.poll_native()
         if getattr(self,'background_ingress',False):return
         if time.monotonic() >= self.next_drain:
             self.next_drain = time.monotonic() + 3

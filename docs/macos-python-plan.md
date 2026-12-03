@@ -14,7 +14,8 @@ installer, or permanently open Terminal/browser is part of this direction.
    closed Terminal/browser and sleep/wake instructions, the maker reported that
    everything worked flawlessly. The welcome banner remained because Finish was
    deliberately disabled. Existing uv 0.13.9, Python 3.14, macOS 27.2.1, arm64.
-   Mac model, Chrome version and exact Bluetooth backend remain unrecorded;
+   Crash diagnostics later identified model Mac17,9 and Python 3.14.10.
+   Chrome version and exact Bluetooth backend remain unrecorded;
    cold first-hook launch and expiry are separate lifecycle acceptance items.
 2. **Web ownership prototype: passed by user report, 2026-12-03.** After installing
    candidate 0.2.0a3 with firmware 0.2.2, the maker reported that the Mac Chrome
@@ -37,8 +38,12 @@ installer, or permanently open Terminal/browser is part of this direction.
    and image validation passed after stopping the origin server. The maker then
    reported that all Mac browser steps passed: offline Chrome update to 0.2.4,
    confirmation after reboot, Done, both agents and Bluetooth reconnect without
-   re-pairing. Actual browser-tab closure during transfer remains to be tested.
+   re-pairing. Closing the actual Mac browser tab during a transfer also passed
+   by user report: firmware stayed on 0.2.4 and no automatic reflash started.
    [Evidence and remaining checks](firmware-update-qa.md).
+   A subsequent USB plug-in while Bluetooth was connected coincided with a
+   Python shutdown crash. HID manager cleanup referenced a retired thread's
+   CFRunLoop; the proposed companion fix and physical handoff retest are pending.
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted
    assembled-case physical recovery. Promote the exact accepted artifacts.

@@ -1,7 +1,7 @@
 # Firmware update QA: hardware evidence
 
 Gate 4 of the [accepted plan](macos-python-plan.md). **Hardware, background cache
-and Mac offline Chrome update passed, 2026-12-03. Browser-tab closure remains open.**
+and Mac offline Chrome update/tab-closure checks passed, 2026-12-03.**
 The assembled, battery-fitted ES3C35P was connected to the maker's Windows PC.
 Unit `ECD61B3B2B88`, 16 MiB flash, frozen `ab4m-v1` layout, two 4 MiB app slots.
 The initial firmware was **0.2.2 / web-prototype-3 in app1**, normal USB role.
@@ -92,9 +92,11 @@ for the controlled failed-startup trials, then replaced by the verified baseline
 
 ## Still required
 
-- Actual Chrome tab closure during transfer, followed by reconnect and confirmation
-  that the old firmware remains usable and no automatic reflash starts.
 - Battery-fitted assembled-case ROM recovery and final recipient artifact promotion.
+- Restore and boot a management-capable known-good image in both slots after the
+  final interrupted transfer; that check can leave the spare slot incomplete.
+- Retest companion Bluetooth → USB → Bluetooth handoff after fixing the reported
+  native HID shutdown crash. This is separate from updater acceptance.
 
 After the background run the device was left on **0.2.2 / web-prototype-3 in app1**,
 with that image also verified in app0. The maker then reported that all five Mac
@@ -102,6 +104,15 @@ steps passed, explicitly including the offline Chrome update to **0.2.4**, Done,
 both agents and Bluetooth reconnect without pairing again. The active slot after
 that manual update was not captured. The published Python 0.2.0a5 bundle still
 carries the known-good 0.2.2 image; the separate QA website carries tested 0.2.4.
+
+The maker then closed the Mac Chrome tab during the offered 0.2.2 transfer and
+reported that all steps passed: the pet stayed on **0.2.4**, with no automatic
+update restart after reconnect. The active slot was not captured. A subsequent
+USB plug-in while connected over Bluetooth coincided with a Python crash.
+The crash report identifies Mac17,9, Python 3.14.10, macOS 27.2.1, and a native
+`hid_exit`/IOHIDManager cleanup trap during interpreter finalization, 30 seconds
+after wake. It does not establish why the worker exited or prove that USB caused
+the exit. The HID thread-lifetime fix and manual handoff retest are separate work.
 
 Use the [short Mac firmware checklist](mac-firmware-update-qa.md) when the maker is
 ready for the remaining browser and Bluetooth checks. It is not necessary to stop

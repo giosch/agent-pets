@@ -87,6 +87,7 @@ def worker(directory,attempt):
                             normal=True;break
                         if companion is None and replayed.is_set():
                             companion=server.companion=Companion(habitat,directory);companion.start()
+                        if companion:companion.poll_native()
                         now=awake_time()
                         if (companion and latest.get('hold_kind')=='onboarding' and
                                 latest.get('hold_epoch')==epoch and now<latest.get('hold_until',0)):

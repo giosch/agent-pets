@@ -195,7 +195,8 @@ def test_preflight_http_cannot_change_real_install_or_firmware(isolated, action,
     from agent_pets_habitat.server import HabitatServer
     from agent_pets_habitat.themes import Themes
     host = HabitatServer(0, Habitat(), Themes(isolated / "packs"), directory=isolated)
-    host.companion = SimpleNamespace(request=lambda *_: pytest.fail("device action escaped preflight gate"))
+    host.companion = SimpleNamespace(request=lambda *_: pytest.fail("device action escaped preflight gate"),
+                                     poll_native=lambda: None)
     thread = threading.Thread(target=host.serve_forever, daemon=True)
     thread.start()
     try:

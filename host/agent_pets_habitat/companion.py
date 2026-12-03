@@ -145,6 +145,7 @@ class Companion:
         self.allow_probe = False
         self.web_setup_present = False
         self.intentional_rest = False
+        self.hid_discovery = None
 
     def snapshot(self):
         with self.lock:
@@ -164,6 +165,9 @@ class Companion:
             self.status.update(fields)
 
     def start(self):
+        if sys.platform == "darwin":
+            from .hid_display import MacHidDiscovery
+            self.hid_discovery = MacHidDiscovery()
         def worker():
             try:
                 asyncio.run(self.run())
@@ -172,9 +176,15 @@ class Companion:
         self.thread = threading.Thread(target=worker, name="pet-connection", daemon=True)
         self.thread.start()
 
+    def poll_native(self):
+        if self.hid_discovery:
+            self.hid_discovery.poll()
+
     def close(self, *, intentional=False):
         self.intentional_rest = intentional
         self.stop_event.set()
+        if self.hid_discovery:
+            self.hid_discovery.close()
         if self.loop and self.task and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.task.cancel)
         if self.thread:
@@ -232,7 +242,8 @@ class Companion:
         from .hid_display import HidDisplay
         from .device_display import hid_call, gatt_connection
         try:
-            hid = await hid_call(HidDisplay.open, None, unit)
+            matches = await self.hid_discovery.find() if self.hid_discovery else None
+            hid = await hid_call(HidDisplay.open, None, unit, matches)
             if hid:
                 return hid, None
         except (OSError, ValueError):
