@@ -1036,6 +1036,24 @@ static void drawHabitat(uint32_t now)
   drawPetBubble(now);
 }
 
+static void drawGiftBanner()
+{
+  constexpr int left=56, top=226, width=368, height=30, radius=8;
+  const unsigned alpha=giftBusy()?164:148;
+  for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
+    int dx=x<radius?radius-1-x:x>=width-radius?x-(width-radius):0;
+    int dy=y<radius?radius-1-y:y>=height-radius?y-(height-radius):0;
+    if(dx*dx+dy*dy>=radius*radius) continue;
+    uint16_t pixel=canvas.readPixel(left+x,top+y);
+    unsigned r=(((pixel>>11)&31)*(255-alpha)+3*alpha+127)/255;
+    unsigned g=(((pixel>>5)&63)*(255-alpha)+9*alpha+127)/255;
+    unsigned b=((pixel&31)*(255-alpha)+4*alpha+127)/255;
+    canvas.drawPixel(left+x,top+y,uint16_t((r<<11)|(g<<5)|b));
+  }
+  canvas.setFont(&fonts::Font2); canvas.setTextColor(0xFFFF); canvas.setTextDatum(MC_DATUM);
+  canvas.drawString(giftBusy()?"Updating... Keep USB connected":"Connect to your Mac | pets.giosch.com",240,top+height/2);
+}
+
 static void render()
 {
   ++renderedFrames;
@@ -1044,10 +1062,7 @@ static void render()
     if (settingsPage) drawSettings();
     else drawHabitat(millis());
     if (giftBusy() || (giftWelcome() && !settingsPage)) {
-      canvas.fillRoundRect(52, 94, 376, 112, 12, 0xFFFF);
-      canvas.setTextColor(0x2104); canvas.setTextDatum(MC_DATUM);
-      canvas.drawString(giftBusy() ? "Updating your pet..." : "Welcome! Connect to your Mac",240,126,2);
-      canvas.drawString(giftBusy() ? "Keep USB connected" : "pets.giosch.com",240,168,2);
+      drawGiftBanner();
     }
     drawBattery();
   }
