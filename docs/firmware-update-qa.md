@@ -95,8 +95,6 @@ for the controlled failed-startup trials, then replaced by the verified baseline
 - Battery-fitted assembled-case ROM recovery and final recipient artifact promotion.
 - Restore and boot a management-capable known-good image in both slots after the
   final interrupted transfer; that check can leave the spare slot incomplete.
-- Retest companion Bluetooth → USB → Bluetooth handoff after fixing the reported
-  native HID shutdown crash. This is separate from updater acceptance.
 
 After the background run the device was left on **0.2.2 / web-prototype-3 in app1**,
 with that image also verified in app0. The maker then reported that all five Mac
@@ -112,7 +110,10 @@ USB plug-in while connected over Bluetooth coincided with a Python crash.
 The crash report identifies Mac17,9, Python 3.14.10, macOS 27.2.1, and a native
 `hid_exit`/IOHIDManager cleanup trap during interpreter finalization, 30 seconds
 after wake. It does not establish why the worker exited or prove that USB caused
-the exit. The HID thread-lifetime fix and manual handoff retest are separate work.
+the exit. The maker subsequently reported all a6 cable-switch checklist steps
+passed, with no crash switching between USB and Bluetooth. That includes the
+checklist's repeated switching, sleep/wake and Pause/Resume. No firmware change
+was needed for that companion fix.
 
 Use the [short Mac firmware checklist](mac-firmware-update-qa.md) when the maker is
 ready for the remaining browser and Bluetooth checks. It is not necessary to stop

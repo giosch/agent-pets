@@ -27,7 +27,7 @@ installer, or permanently open Terminal/browser is part of this direction.
    and Claude Code activity over USB and Bluetooth, closed setup windows,
    sleep/wake, idle shutdown and first-hook restart, pause/resume. Native Intel
    launchd smoke and 110 Python plus 8 protocol tests passed for that artifact.
-   Mac model/Chrome version, explicit client-variant coverage, logout/login,
+   Chrome version, explicit client-variant coverage, logout/login,
    upgrade/rollback/uninstall and fault tests remain separate checklist items.
    [Current checklist](mac-lifecycle-qa.md).
 4. **Firmware hardware and background cache checks passed, 2026-12-03.** The
@@ -44,8 +44,11 @@ installer, or permanently open Terminal/browser is part of this direction.
    A subsequent USB plug-in while Bluetooth was connected coincided with a
    Python shutdown crash. Its HID manager cleanup stack matches initialization
    on a disposable executor's CFRunLoop. Candidate 0.2.0a6 moves native discovery
-   to the main thread. Native Intel cleanup/lifecycle checks passed; physical
-   handoff and shutdown on the managed Apple-silicon Mac still need a retest.
+   to the main thread. Native Intel cleanup/lifecycle checks passed. The maker
+   then reported all a6 cable-switch checklist steps passed on the managed
+   Apple-silicon Mac, including Bluetooth/USB handoff without another crash.
+   The checklist included repeated switches, sleep/wake and Pause/Resume.
+   The exact Bluetooth backend and Chrome version were not supplied.
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted
    assembled-case physical recovery. Promote the exact accepted artifacts.
@@ -115,3 +118,53 @@ firmware. Test-only cleanup leaves its diagnostic profile but removes its runtim
 - Preserve other desktop-channel behavior. No accounts, telemetry or custom backend.
 - If managed-Mac access or Web ownership fails, stop and revisit that mechanism.
   Working USB, Bluetooth, both coding agents and safe ordinary updates remain required.
+
+## Remaining work after the a6 Mac pass
+
+The core USB/Bluetooth, first-hook lifecycle, browser ownership, offline update,
+interrupted browser transfer and native-cleanup retest have physical acceptance
+by maker report. Existing automated race/failure coverage is not missing work;
+the remaining manual tests below establish behavior on the recipient platform.
+
+Release work:
+
+- Replace the root site's obsolete DMG/login-startup instructions with the Python
+  setup command, current browser device management and brief troubleshooting.
+- Finish the recipient release pipeline: stable-version acceptance, pinned
+  companion/browser/firmware assets, matching release metadata/checksums and
+  website download command. The Python bundle still carries baseline 0.2.2 while
+  the tested public QA update offers 0.2.4; choose one final matching release.
+- Provide a clear companion update/repair/rollback path. The current CLI supports
+  these maintenance operations, but the on-demand Connections UI hides the old
+  desktop update checker and the public instructions still target test releases.
+- Consolidate recipient/maker documentation, recovery files and artifact/version
+  records; remove obsolete prototype instructions from the final flow.
+
+Remaining validation:
+
+- Fresh Mac account/first Bluetooth permission and enrollment using final assets;
+  record Chrome version and the working HID/GATT backend.
+- Logout/login and full Mac reboot: no automatic idle worker, first-hook wake,
+  and no resurrection of stale sessions.
+- Actual maintenance while active/paused, explicit release rollback, failed
+  upgrade, uninstall/reinstall and delayed hooks; preserve unrelated agent hooks.
+- Explicit Codex/Claude CLI and intended desktop/editor coverage; multiple chats,
+  approval waits, cancellation, missing ends, long quiet/working sessions and
+  session restoration after parking. Unit tests cover the lifetime rules.
+- Hardware Bluetooth off/on, pet power cycles, missing display and native
+  HID/GATT fallback; worker crash/queued replay and shutdown races have automated
+  coverage but still benefit from a target-Mac fault/stress pass.
+- Browser-cache eviction followed by offline use of the identical locally served
+  bundle; distinguish this from the already passed cached offline update.
+- Existing runtime behavior after Python/uv upgrades, including repair if the
+  underlying interpreter moves.
+- Working-day/overnight soak, battery charging/runtime/low-power behavior and
+  assembled-case physical recovery with the battery fitted.
+- Final known-good firmware booted in both slots after the interrupted-transfer
+  test; remove test pairings/activity, restore intended artwork/preferences and
+  welcome mode, and smoke-test the exact promoted recipient assets.
+
+Optional later improvements are easier diagnostics export, companion update
+notifications, equivalent Windows on-demand installation, and additional display
+modes. These are not new acceptance requirements for this single gift. The USB
+Chrome invitation remains optional under the accepted touchscreen-address fallback.

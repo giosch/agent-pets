@@ -34,5 +34,7 @@ Do this when convenient; Windows does not need foreground browser control.
    reconnection **without pairing again**.
 
 Report which steps passed, the Mac model/chip, macOS version and Chrome version.
-The physical tab-closure test and battery-fitted case recovery remain separate
-maker checks. The intentionally unhealthy rollback probe is not part of this page.
+The subsequent physical tab-closure test also passed by maker report: firmware
+stayed at 0.2.4 with no automatic transfer restart. Battery-fitted case recovery
+remains a separate maker check. The intentionally unhealthy rollback probe is not
+part of this page.

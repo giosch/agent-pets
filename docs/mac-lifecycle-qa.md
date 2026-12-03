@@ -43,11 +43,15 @@ thread. Its existing async executor opens, sends and closes device handles.
 Stopping cancels queued discovery; no extra worker is left at rest. The legacy
 standalone display command also initializes discovery on its main loop.
 
-- [ ] Install a6; verify a real coding event over Bluetooth and note HID or GATT.
-- [ ] While Bluetooth works, plug USB in and verify USB activity. Unplug and
+- [x] Install a6; verify a real coding event over Bluetooth.
+- [x] While Bluetooth works, plug USB in and verify USB activity. Unplug and
       verify Bluetooth returns. Repeat three times, including sleep/wake.
-- [ ] Pause: clean shutdown without a Python crash. Resume: events return over
-      Bluetooth without pairing again. Then verify the normal idle exit.
+- [x] Pause: clean shutdown without a Python crash. Resume: events return over
+      Bluetooth without pairing again.
+
+Passed by maker report, 2026-12-03: all steps worked and USB/Bluetooth switching
+did not crash Python again. HID/GATT backend and Chrome version were not supplied.
+Normal idle exit already passed with a4; repeat it on the final promoted build.
 
 This changes companion code only; no firmware transfer is needed.
 
