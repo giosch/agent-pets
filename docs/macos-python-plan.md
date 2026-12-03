@@ -34,8 +34,10 @@ installer, or permanently open Terminal/browser is part of this direction.
    transfers, confirmed updates through both slots with lost ACKs, verified
    explicitly acknowledged failed-startup rollback, and preserved preferences.
    Both slots then booted the pinned 0.2.2 baseline. Hidden-browser offline reload
-   and image validation passed after stopping the origin server. Actual Chrome
-   USB/offline updating, tab closure and post-update Mac Bluetooth remain manual.
+   and image validation passed after stopping the origin server. The maker then
+   reported that all Mac browser steps passed: offline Chrome update to 0.2.4,
+   confirmation after reboot, Done, both agents and Bluetooth reconnect without
+   re-pairing. Actual browser-tab closure during transfer remains to be tested.
    [Evidence and remaining checks](firmware-update-qa.md).
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted

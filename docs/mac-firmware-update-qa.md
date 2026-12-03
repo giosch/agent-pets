@@ -1,5 +1,8 @@
 # Mac browser firmware check
 
+**Passed by user report, 2026-12-03:** all five steps below worked, explicitly
+including the offline update and Bluetooth reconnect without re-pairing.
+
 The Windows background tests passed rejection/interruption cases, both A/B slots,
 lost acknowledgements and current-image failed-startup rollback. Both slots then
 booted the known-good **0.2.2 / web-prototype-3** baseline, with preferences retained.
@@ -19,7 +22,8 @@ Do this when convenient; Windows does not need foreground browser control.
    installed firmware **0.2.2** and offered firmware **0.2.4 / web-update-qa-2**.
 3. Choose **Save for offline use** and wait for the Saved confirmation. Temporarily
    disconnect **the Mac only** from the internet, reload this exact page, and check
-   that the offered 0.2.4 firmware still appears. Keep USB connected.
+   that the offered 0.2.4 firmware still appears. Choose **Connect with USB** again
+   after reload. Keep USB connected.
 4. Choose **Update display**. Wait for the confirmation that the same pet restarted
    successfully on **0.2.4 / web-update-qa-2**. A progress bar reaching 100% alone
    is not confirmation. If the reconnect needs help, choose Connect again and the

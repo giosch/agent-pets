@@ -1,7 +1,7 @@
 # Firmware update QA: hardware evidence
 
-Gate 4 of the [accepted plan](macos-python-plan.md). **Hardware and background
-cache checks passed, 2026-12-03; interactive Mac browser acceptance pending.**
+Gate 4 of the [accepted plan](macos-python-plan.md). **Hardware, background cache
+and Mac offline Chrome update passed, 2026-12-03. Browser-tab closure remains open.**
 The assembled, battery-fitted ES3C35P was connected to the maker's Windows PC.
 Unit `ECD61B3B2B88`, 16 MiB flash, frozen `ab4m-v1` layout, two 4 MiB app slots.
 The initial firmware was **0.2.2 / web-prototype-3 in app1**, normal USB role.
@@ -92,16 +92,16 @@ for the controlled failed-startup trials, then replaced by the verified baseline
 
 ## Still required
 
-- Chrome UI update, actual tab closure during transfer, reconnection and an offline
-  cached USB update. Native Windows browser control stopped at its URL safety guard;
-  hidden tabs subsequently covered caching but exposed no usable USB picker.
-- Mac wireless reconnect without re-pairing after updates, proving existing bonds.
+- Actual Chrome tab closure during transfer, followed by reconnect and confirmation
+  that the old firmware remains usable and no automatic reflash starts.
 - Battery-fitted assembled-case ROM recovery and final recipient artifact promotion.
 
-The device currently runs **0.2.2 / web-prototype-3 in app1**, in normal mode;
-the same known-good image booted and verified in **app0** immediately beforehand.
-The published Python/browser bundle carries that identical 0.2.2 image. Gate 4's
-interactive Mac checks and final handover remain incomplete.
+After the background run the device was left on **0.2.2 / web-prototype-3 in app1**,
+with that image also verified in app0. The maker then reported that all five Mac
+steps passed, explicitly including the offline Chrome update to **0.2.4**, Done,
+both agents and Bluetooth reconnect without pairing again. The active slot after
+that manual update was not captured. The published Python 0.2.0a5 bundle still
+carries the known-good 0.2.2 image; the separate QA website carries tested 0.2.4.
 
 Use the [short Mac firmware checklist](mac-firmware-update-qa.md) when the maker is
 ready for the remaining browser and Bluetooth checks. It is not necessary to stop
