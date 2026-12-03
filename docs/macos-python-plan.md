@@ -42,8 +42,10 @@ installer, or permanently open Terminal/browser is part of this direction.
    by user report: firmware stayed on 0.2.4 and no automatic reflash started.
    [Evidence and remaining checks](firmware-update-qa.md).
    A subsequent USB plug-in while Bluetooth was connected coincided with a
-   Python shutdown crash. HID manager cleanup referenced a retired thread's
-   CFRunLoop; the proposed companion fix and physical handoff retest are pending.
+   Python shutdown crash. Its HID manager cleanup stack matches initialization
+   on a disposable executor's CFRunLoop. Candidate 0.2.0a6 moves native discovery
+   to the main thread. Native Intel cleanup/lifecycle checks passed; physical
+   handoff and shutdown on the managed Apple-silicon Mac still need a retest.
 5. **Handover: pending.** Real events from both agents/client types, USB/wireless,
    offline updates, no idle process, sleep/logout recovery, and battery-fitted
    assembled-case physical recovery. Promote the exact accepted artifacts.

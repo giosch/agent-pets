@@ -1,9 +1,10 @@
 # On-demand companion: Mac QA
 
 Gate 3 of the [accepted plan](macos-python-plan.md). Candidate **0.2.0a4** replaced
-the 15-minute preflight with the gift's on-demand lifecycle. Firmware stays at
-**0.2.2 web-prototype-3** for this gate. This is a test release; firmware update
-failure testing and final gift promotion still follow.
+the 15-minute preflight with the gift's on-demand lifecycle. Firmware was
+**0.2.2 web-prototype-3** for that gate; the subsequent browser tests reached
+**0.2.4 web-update-qa-2**. Leave firmware unchanged for the companion retest.
+Final recipient promotion still follows.
 
 On 2026-12-03 the maker reported that all five steps on the a4 test page worked:
 USB/Bluetooth activity from both agents, closed setup windows, sleep/wake,
@@ -20,10 +21,37 @@ compatibility aliases. Installed hooks and runtime paths keep working.
 
 ## Install and connect
 
-Use [the Mac test page](https://pets.giosch.com/test/?v=0.2.0a5) in Chrome. Its Copy
-install command pins the wheel and SHA-256. The current naming cleanup is
-**0.2.0a5**; the five-step physical Mac test passed with **0.2.0a4**. Install the
+Use [the Mac test page](https://pets.giosch.com/test/?v=0.2.0a6#usb-reconnect) in Chrome. Its Copy
+install command pins the wheel and SHA-256. The current HID cleanup fix is
+**0.2.0a6**; the five-step physical Mac test passed with **0.2.0a4**. Install the
 version on the page before using its copied controls.
+
+## Native crash and cable-switch retest
+
+The maker reported that closing Chrome during a transfer safely retained firmware
+0.2.4 without an automatic update restart. Separately, plugging USB into a pet
+connected over Bluetooth coincided with a Python crash. The supplied report shows
+Python 3.14.10, Mac17,9, macOS 27.2.1, and `hid_exit` calling IOHIDManager cleanup
+at interpreter finalization, 30 seconds after wake. It does not show why the
+worker exited. The binding initializes the macOS manager at import on the
+current thread's run loop; initializing it in the disposable executor matches
+that cleanup failure. [Binding source](https://github.com/trezor/cython-hidapi/blob/0.15.0/hid.pyx),
+[macOS manager source](https://github.com/libusb/hidapi/blob/hidapi-0.15.0/mac/hid.c).
+
+Candidate **0.2.0a6** initializes and enumerates HID on the active worker's main
+thread. Its existing async executor opens, sends and closes device handles.
+Stopping cancels queued discovery; no extra worker is left at rest. The legacy
+standalone display command also initializes discovery on its main loop.
+
+- [ ] Install a6; verify a real coding event over Bluetooth and note HID or GATT.
+- [ ] While Bluetooth works, plug USB in and verify USB activity. Unplug and
+      verify Bluetooth returns. Repeat three times, including sleep/wake.
+- [ ] Pause: clean shutdown without a Python crash. Resume: events return over
+      Bluetooth without pairing again. Then verify the normal idle exit.
+
+This changes companion code only; no firmware transfer is needed.
+
+## Full checklist
 
 - [ ] Record Mac model/chip: ______ macOS: ______ Chrome: ______ Python: ______.
 - [ ] Connect USB, copy/paste the command into Terminal and press Return. No sudo,
@@ -119,6 +147,18 @@ Physical acceptance is recorded for a4; the cleanup release is a separate build.
 The ARM job in this run ended cancelled before executing any steps; the passing
 Intel smoke report is not an ARM CI result. The final target-Mac check remains
 manual.
+
+Candidate **0.2.0a6**, source `161a6ea3cc7ba7c036dd348d9912c0cc811a4b25`, passed
+the Python 3.14 package checks and native Intel launchd lifecycle smoke. Its actual
+installed environment used hidapi/native library **0.15.0** and Python **3.14.7**.
+Five fresh Mac subprocesses each performed three real filtered HID enumerations,
+joined their async executor threads, and exited naturally without a native crash.
+This is not a physical handoff test or an Apple-silicon CI result; the target ARM
+job was still queued at publication. Windows checks passed **133 tests**, with
+one platform-specific skip.
+[CI](https://github.com/giosch/agent-pets/actions/runs/47184945213),
+[wheel and native reports](https://github.com/giosch/agent-pets/releases/tag/gift-test-python-v0.2.0a6).
+Wheel SHA-256: `2fb47bbfd4762b917aa130001e92f80e60b948b3a22002c2f58ae78b18d4ddd4`.
 
 That Intel result does **not** establish Apple-silicon native library compatibility,
 physical USB/Bluetooth or managed-Mac permissions. The manual checks above and the
