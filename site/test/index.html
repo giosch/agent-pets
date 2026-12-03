@@ -7,13 +7,20 @@
 </style></head><body><main>
 <header><img src="/pet.svg" alt=""><span>Agent Pets</span></header>
 <p class="eyebrow">15-minute Mac test</p><h1>Copy. Paste.<br>Meet your pet.</h1>
-<ol><li>Connect your pet to this Mac with a USB data cable.</li><li>Copy the command, open Terminal, and paste it. Press Return.</li><li>A Connections page opens. Tell me if it works.</li></ol>
+<ol><li>Connect your pet to this Mac with a USB data cable.</li><li>Copy the command, open Terminal, and paste it. Press Return.</li><li>Connections opens. Then follow the Web setup test below.</li></ol>
 <button id="copy" type="button">Copy install command</button>
 <p id="feedback" role="status" aria-live="polite"></p>
 <p>Uses your existing Python 3.14. This is a short connection test; it does not update the display firmware.</p>
-<details id="command-details"><summary>Show the command</summary><textarea id="command" readonly spellcheck="false" aria-label="Mac test installation command">uv tool install --python 3.14 --no-python-downloads &#x27;agent-pets-habitat @ https://github.com/giosch/agent-pets/releases/download/gift-test-python-v0.2.0a1/agent_pets_habitat-0.2.0a1-py3-none-any.whl#sha256=97ed24a2569bd5191e7ecabbaa03a8b8c5990b8ea47ee13236207b63b449c8e8&#x27; &amp;&amp; &quot;$(uv tool dir)/agent-pets-habitat/bin/agent-pets&quot; setup --preflight --sha256 97ed24a2569bd5191e7ecabbaa03a8b8c5990b8ea47ee13236207b63b449c8e8</textarea></details>
+<details id="command-details"><summary>Show the command</summary><textarea id="command" readonly spellcheck="false" aria-label="Mac test installation command">uv tool install --force --python 3.14 --no-python-downloads &#x27;agent-pets-habitat @ https://github.com/giosch/agent-pets/releases/download/gift-test-python-v0.2.0a2/agent_pets_habitat-0.2.0a2-py3-none-any.whl#sha256=834d484a3e9b4db69afffc1081494dca0a67feb77fc3e9bda79b16b3ce347b0a&#x27; &amp;&amp; &quot;$(uv tool dir)/agent-pets-habitat/bin/agent-pets&quot; setup --preflight --sha256 834d484a3e9b4db69afffc1081494dca0a67feb77fc3e9bda79b16b3ce347b0a</textarea></details>
 <details><summary>Test controls</summary><p>These buttons copy commands to paste into Terminal.</p><div class="controls"><button type="button" data-action="status">Copy status command</button><button type="button" data-action="arm">Copy cold-start test</button><button type="button" data-action="stop">Copy stop command</button><button type="button" data-action="remove">Copy cleanup command</button></div></details>
-<footer><a href="https://github.com/giosch/agent-pets/blob/codex/python-preflight/docs/mac-preflight.md">Full test checklist</a> · Close other Agent Pets hosts or serial monitors before testing.</footer>
+<section id="web-test"><h2>Web setup test</h2>
+<ol><li>Install this new candidate with the button above, even if the earlier test is installed. It keeps the same isolated profile.</li>
+<li>Keep a coding session active. Connections should say Web setup while the pet shows its website banner.</li>
+<li><a href="/device/releases/web-prototype-1/">Open display settings</a> in Chrome. Select Connect with USB and the Agent Pets port. Change a setting and check the display.</li>
+<li>Select Done on the website. The banner should disappear and your live pet should return.</li>
+<li>On the pet, open Settings → Web setup while hooks continue. Reconnect in the website, then close that tab. Tap Done on the pet; your live session should recover.</li></ol>
+<p>For wireless, return to Connections → Go wireless after Done. The preflight still expires after 15 minutes; the cold-start control below arms another window. Browser settings stays available independently.</p>
+<p>The browser page includes the matching updater and offline-save button. This first check proves USB ownership; further update failure tests follow.</p></section><footer><a href="https://github.com/giosch/agent-pets/blob/codex/python-preflight/docs/mac-preflight.md">Full test checklist</a> · Close other Agent Pets hosts or serial monitors before testing.</footer>
 </main><script>
 const command=document.getElementById('command');
 const feedback=document.getElementById('feedback');
