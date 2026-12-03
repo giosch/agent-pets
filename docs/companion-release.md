@@ -60,7 +60,8 @@ cache eviction or when GitHub is unavailable; keep the Terminal until Done.
    it the repository-wide latest release: the signed desktop channel is separate.
 5. Publication explicitly dispatches Pages because normal events from GitHub's
    workflow token do not start a second workflow. Human promotion also triggers
-   Pages. The Pages workflow rebuilds accepted and
+   the website refresh router, which dispatches Pages from the permitted `master`
+   branch. Release tags are not deployment branches. The Pages workflow rebuilds accepted and
    candidate feeds from GitHub release state. A manual Pages run is also available.
    Verify the live command, metadata and firmware digests before handover.
 

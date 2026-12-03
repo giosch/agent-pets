@@ -1,0 +1,16 @@
+name: Refresh companion website
+on:
+  release:
+    types: [published, released]
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  refresh:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'companion-v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy reviewed website source from the permitted branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run gift-pages.yml --repo "$GITHUB_REPOSITORY" --ref master
