@@ -38,6 +38,29 @@ jobs:
           python -m pip install --only-binary=:all: -c host/agent_pets_habitat/runtime-constraints.txt dist/*.whl bleak hidapi pyserial
           python -I -m agent_pets_habitat.cli self-test
           python -I -c "import sys,serial; from importlib import import_module; from agent_pets_habitat.hid_display import load_hid; load_hid(); import_module('bleak.backends.'+('winrt' if sys.platform=='win32' else 'bluezdbus')+'.client')"
+      - name: Exercise Ubuntu cold activation in a virtual X11 login
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          sudo systemd-run --unit=agent-pets-ci-login --uid="$(id -un)" \
+            --property=PAMName=login --setenv=XDG_SESSION_TYPE=x11 \
+            --setenv=XDG_SESSION_CLASS=user --setenv=XDG_SEAT=seat0 \
+            --setenv=XDG_VTNR=7 --setenv=DISPLAY=:77 \
+            /usr/bin/Xvfb :77 -screen 0 1024x768x24 -nolisten tcp
+          for attempt in {1..20}; do
+            session=$(loginctl show-user "$(id -u)" -p Display --value || true)
+            if [[ -n "$session" ]]; then break; fi
+            sleep 1
+          done
+          loginctl list-sessions
+          test "$(loginctl show-session "$session" -p Type --value)" = x11
+          mkdir -p "$XDG_RUNTIME_DIR/systemd/user"
+          printf '%s\n' '[Unit]' 'Description=CI X11 session' 'BindsTo=graphical-session.target' \
+            > "$XDG_RUNTIME_DIR/systemd/user/agent-pets-ci-session.target"
+          systemctl --user daemon-reload
+          systemctl --user start agent-pets-ci-session.target
+          python host/tests/native/smoke_desktop_demand.py dist/*.whl
   habitat:
     strategy:
       fail-fast: false
