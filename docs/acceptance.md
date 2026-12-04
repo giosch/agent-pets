@@ -20,7 +20,7 @@ The exact 0.3.1 artifacts were promoted to the accepted release on 2026-12-04. T
 
 ### Windows and Ubuntu candidates
 
-[0.3.3 candidate results](qa/native-companion-0.3.3.json) record Windows USB acknowledgements, active and paused Windows rollback, and cold activation from both installed hook commands on Windows and Ubuntu. Physical acceptance remains open for both platforms.
+[0.3.3 results](qa/native-companion-0.3.3.json) record Windows Codex activity over USB and previously paired Bluetooth, active and paused Windows rollback, and cold activation from both hook commands on Windows and Ubuntu. The owner approved publication on the main setup page after code review and waived the outstanding tests for 0.3.3. The record lists the remaining scenarios.
 
 Use the exact wheel in a regular interactive Windows 11 x64 or Ubuntu Desktop 26.04 x64 login. The automated installed-wheel smoke exercises disposable agent configuration, native activation, idle exit, cold hook replay, pause/resume and uninstall. Run `host/tests/native/smoke_desktop_demand.py WHEEL` with the Python 3.14 interpreter of a tool environment installed from that same wheel. Allow at least one full idle grace period.
 

@@ -1,6 +1,7 @@
 {
   "date": "2026-12-04",
-  "status": "preview",
+  "status": "published",
+  "release_decision": "The project owner approved the main Windows and Ubuntu installer downloads after code review and waived further qualification for 0.3.3. The remaining items below describe unverified scenarios.",
   "wheel": {
     "filename": "agent_pets_habitat-0.3.3-py3-none-any.whl",
     "source": "b2b1c8ae5e4adbe55c8b79b5e0b86d8db0acc513",

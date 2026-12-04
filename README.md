@@ -18,11 +18,9 @@ Open **[pets.giosch.com](https://pets.giosch.com/)** and select your platform to
 
 Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. You can close the setup windows while your pet is working. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
 
-**Release status:** 0.3.1 is the current accepted release. Its build, package, browser and native Intel Mac checks passed. The physical Mac checklist passed for Claude Code by maker report on 2026-12-04; battery-fitted assembled-case recovery and both management-capable firmware slots also passed. The original preview assets were promoted without rebuilding, and the live setup/update feed was verified. Codex hardware testing is deferred to a future Windows companion and is outside this release's acceptance scope. See [acceptance and remaining work](docs/acceptance.md).
+The main setup page offers 0.3.3 for Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64, and 0.3.1 for Apple-silicon macOS. The Windows pet acknowledged live Codex activity over USB and previously paired Bluetooth. Ubuntu on-demand startup was exercised in a virtual desktop login. See the [desktop coverage and outstanding hardware scenarios](docs/qa/native-companion-0.3.3.json) and [Mac acceptance record](docs/acceptance.md).
 
 ## How it fits together
-
-Native Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64 support is in testing. Each platform gets its own preview and acceptance checks for local Codex and Claude Code, USB and Bluetooth. See the [desktop qualification checklist](docs/acceptance.md#windows-and-ubuntu-candidates).
 
 ```text
 Claude Code / Codex hooks
