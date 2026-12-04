@@ -17,7 +17,7 @@ export function setupCommand(release) {
 }
 export async function publishedRelease() {
   const preview = new URLSearchParams(location.search).has('preview');
-  const feeds = preview ? ['/candidate.json'] : ['/release.json', '/candidate.json'];
+  const feeds = preview ? ['/candidate.json', '/release.json'] : ['/release.json', '/candidate.json'];
   for (const feed of feeds) {
     try {
       const response = await fetch(feed, {cache:'no-store'});

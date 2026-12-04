@@ -133,6 +133,21 @@ def test_new_preview_keeps_previous_versioned_setup_pages(monkeypatch,tmp_path):
         assert (tmp_path/'device/releases'/version/'index.html').read_text()==version
 
 
+def test_promotion_retires_older_preview_feed_but_preserves_its_page(monkeypatch,tmp_path):
+    module=site_builder(monkeypatch)
+    monkeypatch.setattr(module,'release_metadata',lambda value:value)
+    def extract(_release,value,out):
+        page=out/'device/releases'/value['version']/'index.html'
+        page.parent.mkdir(parents=True,exist_ok=True)
+        page.write_text(value['version'])
+    monkeypatch.setattr(module,'extract_web',extract)
+    versions=[{'version':'0.3.0','preview':True},{'version':'0.3.1','preview':False}]
+    assert module.build(versions,tmp_path)=={'release.json':'0.3.1'}
+    assert not (tmp_path/'candidate.json').exists()
+    assert json.loads((tmp_path/'release.json').read_text())['version']=='0.3.1'
+    assert (tmp_path/'device/releases/0.3.0/index.html').read_text()=='0.3.0'
+
+
 def test_connections_update_check_is_authenticated_and_uses_companion_channel(descriptor,monkeypatch,tmp_path):
     import http.client
     import threading

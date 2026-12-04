@@ -26,3 +26,10 @@ test('accepted feed wins and preview is used only when requested or no stable re
   globalThis.fetch=async url=>{called.push(url);return {ok:url!=='/release.json',json:async()=>preview};};
   assert.equal((await publishedRelease()).preview,true);assert.deepEqual(called,['/release.json','/candidate.json']);
 });
+test('preview link falls back to the accepted release after promotion',async()=>{
+  globalThis.location={search:'?preview=1'};
+  const called=[];
+  globalThis.fetch=async url=>{called.push(url);return {ok:url==='/release.json',json:async()=>fixture()};};
+  assert.equal((await publishedRelease()).version,'0.3.0');
+  assert.deepEqual(called,['/candidate.json','/release.json']);
+});

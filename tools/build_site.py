@@ -87,6 +87,9 @@ def build(releases,out):
         key='candidate.json' if value['preview'] else 'release.json'
         if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
             selected[key]=(release,value)
+    if ('release.json' in selected and 'candidate.json' in selected and
+            version_key(selected['candidate.json'][1]['version']) <= version_key(selected['release.json'][1]['version'])):
+        selected.pop('candidate.json')
     for key in ('release.json','candidate.json'):
         if key not in selected:
             (out/key).unlink(missing_ok=True);continue
