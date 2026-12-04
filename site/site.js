@@ -58,9 +58,7 @@ async function selectPlatform() {
   releaseError = '';
   render();
   for (const link of deviceLinks) link.setAttribute('href','device/');
-  if (!targets[selected]) {
-    releaseError = selected ? 'A companion installer for this platform is not available yet.' : '';
-  } else {
+  if (targets[selected]) {
     try {
       const current = await publishedRelease(targets[selected]);
       if (platform.value !== selected) return;
