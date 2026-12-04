@@ -62,7 +62,8 @@ def main():
                 else:
                     argv = ["/bin/sh", "-c", hook["command"]]
                 subprocess.run(argv, input=json.dumps({"hook_event_name":"UserPromptSubmit",
-                               "session_id":source + "-smoke"}).encode(), check=True, timeout=hook["timeout"])
+                               "session_id":source + "-smoke"}).encode(), check=True, timeout=hook["timeout"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             until = time.monotonic() + 25
             while time.monotonic() < until:
                 running = control.control(state, "ping")

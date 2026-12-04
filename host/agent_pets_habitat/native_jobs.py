@@ -107,7 +107,10 @@ def linux_units(settings):
     session = "PartOf=graphical-session.target\nRequisite=graphical-session.target\nAfter=graphical-session.target\n"
     return {name + ".service": "[Unit]\nDescription=Agent Pets companion\n" + session +
             "[Service]\nType=exec\nExecStart=" + command + "\n",
-            name + ".path": "[Unit]\nDescription=Agent Pets demand\n" + session + "[Path]\nPathExists=" +
+            # The default Before=paths.target orders path units *before*
+            # graphical login. This unit is armed only after that login.
+            name + ".path": "[Unit]\nDescription=Agent Pets demand\nDefaultDependencies=no\n"
+            "Conflicts=shutdown.target\nBefore=shutdown.target\n" + session + "[Path]\nPathExists=" +
             str(token).replace("%", "%%") + "\n"}
 
 
