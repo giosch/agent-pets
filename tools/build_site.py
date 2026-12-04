@@ -81,6 +81,9 @@ def build(releases,out):
     for release in releases:
         value=release_metadata(release)
         if value is None:continue
+        # A newer preview changes the current-download feed, not the existence
+        # of previously published versioned pages and their offline bookmarks.
+        extract_web(release,value,out)
         key='candidate.json' if value['preview'] else 'release.json'
         if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
             selected[key]=(release,value)
@@ -88,7 +91,6 @@ def build(releases,out):
         if key not in selected:
             (out/key).unlink(missing_ok=True);continue
         release,value=selected[key]
-        extract_web(release,value,out)
         (out/key).write_text(json.dumps(value,indent=2)+'\n')
     return {key:value['version'] for key,(_,value) in selected.items()}
 

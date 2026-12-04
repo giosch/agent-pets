@@ -118,6 +118,21 @@ def test_site_bundle_refuses_path_traversal_before_extracting(descriptor,monkeyp
     assert not list(tmp_path.iterdir())
 
 
+def test_new_preview_keeps_previous_versioned_setup_pages(monkeypatch,tmp_path):
+    module=site_builder(monkeypatch)
+    monkeypatch.setattr(module,'release_metadata',lambda value:value)
+    def extract(_release,value,out):
+        page=out/'device/releases'/value['version']/'index.html'
+        page.parent.mkdir(parents=True,exist_ok=True)
+        page.write_text(value['version'])
+    monkeypatch.setattr(module,'extract_web',extract)
+    versions=[{'version':'0.3.0','preview':True},{'version':'0.3.1','preview':True}]
+    assert module.build(versions,tmp_path)=={'candidate.json':'0.3.1'}
+    assert json.loads((tmp_path/'candidate.json').read_text())['version']=='0.3.1'
+    for version in ('0.3.0','0.3.1'):
+        assert (tmp_path/'device/releases'/version/'index.html').read_text()==version
+
+
 def test_connections_update_check_is_authenticated_and_uses_companion_channel(descriptor,monkeypatch,tmp_path):
     import http.client
     import threading
