@@ -145,7 +145,7 @@ def enqueue_signal(directory,signal):
         enqueue(directory,signal,{'awake':stamp,'epoch':epoch})
         settings['revision']=settings.get('revision',0)+1
         atomic(directory/'demand.json',settings)
-        run=(settings.get('activation')=='ready' and not tripped.exists() and epoch is not None and
+        run=(settings.get('activation')=='ready' and not tripped.exists() and (epoch is not None or not settings.get('backend')) and
              (cold or ((epoch!=settings.get('register_epoch') or stamp>=settings.get('register_until',0)) and
              (epoch!=settings.get('registered_epoch') or stamp-settings.get('registered_awake',0)>=60))))
         if run:

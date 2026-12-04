@@ -11,7 +11,7 @@ import time
 import urllib.request
 
 from agent_pets_habitat import control, demand, installer
-from agent_pets_habitat.hooks import expected_handler
+from agent_pets_habitat.hooks import config_path, expected_handler
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     parser.add_argument("wheel", type=Path)
     args = parser.parse_args()
     digest = hashlib.sha256(args.wheel.read_bytes()).hexdigest()
-    with tempfile.TemporaryDirectory(prefix="Agent Pets é ") as home:
+    with tempfile.TemporaryDirectory(prefix="Agent Pets é ' $ % ") as home:
         # Only the test process and its descendants see these paths. The OS
         # task uses absolute arguments and restores the hook paths from disk.
         for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"):
@@ -54,7 +54,8 @@ def main():
                     raise TimeoutError("Worker did not reach intentional rest")
                 time.sleep(.25)
             for source in ("codex", "claude"):
-                hook = expected_handler(source, state)
+                groups = json.loads(config_path(source).read_bytes())["hooks"]["UserPromptSubmit"]
+                hook, = [h for group in groups for h in group["hooks"] if h == expected_handler(source, state)]
                 if source == "claude":
                     argv = [hook["command"], *hook["args"]]
                 elif os.name == "nt":
