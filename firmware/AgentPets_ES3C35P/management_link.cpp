@@ -77,19 +77,19 @@ void giftBegin() {
 bool giftRearm() {
   if(busy || rebootAt) return false;
   bool saved=prefs.putUChar("complete",0)==1 && prefs.getUChar("complete",255)==0;
-  if(saved) rebootAt=millis()+300;
+  if(saved) { habitatPrepareRestart("Opening Web setup"); rebootAt=millis()+300; }
   return saved;
 }
 bool giftFinish() {
   if(busy || rebootAt) return false;
   bool saved=prefs.putUChar("complete",1)==1 && prefs.getUChar("complete",255)==1;
-  if(saved && welcome) rebootAt=millis()+300;
+  if(saved && welcome) { habitatPrepareRestart("Returning to your pets"); rebootAt=millis()+300; }
   return saved;
 }
 void giftTick() {
   esp_task_wdt_reset();
   if (busy) { habitatInteraction(); if(millis()-touched>15000) { abortTransfer(); reply("fw_abort",false,"Transfer timed out; retry from the beginning"); } }
-  if(rebootAt && int32_t(millis()-rebootAt)>=0) { PetSerial.flush(); ESP.restart(); }
+  if(rebootAt && int32_t(millis()-rebootAt)>=0) { PetSerial.flush(); habitatBlankDisplay(); ESP.restart(); }
 }
 bool giftCommand(const cJSON* r) {
   const char* type=text(r,"type");
@@ -159,7 +159,7 @@ bool giftCommand(const cJSON* r) {
   }
   if(!strcmp(type,"fw_finish")) {
     if(accepted!=total || !Update.end(false)) { abortTransfer(); reply(type,false,"Incomplete or corrupt firmware"); return true; }
-    busy=false; reply(type,true); rebootAt=millis()+300; return true;
+    busy=false; reply(type,true); habitatPrepareRestart("Restarting your pet"); rebootAt=millis()+300; return true;
   }
   reply(type,false,"Unknown update command"); return true;
 }

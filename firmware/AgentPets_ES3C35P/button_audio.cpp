@@ -9,6 +9,7 @@
 #include <soc/gpio_reg.h>
 #include <soc/io_mux_reg.h>
 #include "button_audio.h"
+#include "audio_requests.h"
 #include "device_voice.h"
 
 // ES3C35P codec and amplifier wiring, verified against the board reference.
@@ -19,8 +20,30 @@
 static constexpr int AMPLIFIER_PIN = 1; // Active low.
 static constexpr int SAMPLE_RATE = 24000;
 static constexpr int TONE_FRAMES = SAMPLE_RATE * 60 / 1000;
+static constexpr int DMA_FRAMES = 240; // 10 ms, complete stereo buffers.
+static_assert(TONE_FRAMES % DMA_FRAMES == 0);
+static std::atomic<uint32_t> clicksQueued{0}, clicksWritten{0}, requestsDropped{0}, writeFailures{0};
 static i2s_chan_handle_t channel = nullptr;
-static QueueHandle_t clicks = nullptr;
+static SemaphoreHandle_t requestsReady = nullptr;
+static portMUX_TYPE requestLock = portMUX_INITIALIZER_UNLOCKED;
+static AudioRequests requests;
+static uint8_t takeRequest() {
+  portENTER_CRITICAL(&requestLock);
+  uint8_t result = requests.take();
+  portEXIT_CRITICAL(&requestLock);
+  return result;
+}
+static bool buttonWaiting() {
+  portENTER_CRITICAL(&requestLock);
+  bool result = requests.buttonWaiting();
+  portEXIT_CRITICAL(&requestLock);
+  return result;
+}
+static void clearRequests(bool voiceOnly = false) {
+  portENTER_CRITICAL(&requestLock);
+  if (voiceOnly) requests.clearVoice(); else requests.clear();
+  portEXIT_CRITICAL(&requestLock);
+}
 static std::atomic<bool> muted{false}, voiceEnabled{false}, previewMuted{false};
 static std::atomic<uint8_t> volume{40};
 static std::atomic<int> lastWriteResult{ESP_OK};
@@ -88,6 +111,8 @@ static bool resumeAudio()
   parked.store(false);
   i2s_chan_config_t channelConfig = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
   channelConfig.auto_clear_after_cb = true;
+  channelConfig.dma_frame_num = DMA_FRAMES;
+  // Keep the SDK's six-descriptor ring (60 ms at this frame size).
   i2s_std_config_t config = {};
   config.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(SAMPLE_RATE);
   config.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
@@ -115,12 +140,13 @@ static void playVoice(uint8_t clipIndex)
   static const int changes[] = {-1,-1,-1,-1,2,4,6,8};
   const PetVoiceClip& clip = petVoiceClips[clipIndex];
   int predictor = 0, index = 0, previous = 0;
-  int16_t samples[256 * 4];
+  int16_t samples[DMA_FRAMES * 2];
   for (uint32_t position = 0; position < clip.samples;) {
-    if (muted.load() || previewMuted.load() || sleepRequested.load() || !voiceEnabled.load() || !volume.load()) return;
+    // A queued button press takes precedence over a spoken status.
+    if (muted.load() || previewMuted.load() || sleepRequested.load() || !voiceEnabled.load() || !volume.load() || buttonWaiting()) return;
     float gain = powf(10.0f, (-70.0f + 70.0f * volume.load() / 100.0f) / 20.0f);
     int count = 0;
-    for (int n = 0; n < 256 && position < clip.samples; ++n, ++position) {
+    for (int n = 0; n < DMA_FRAMES / 2 && position < clip.samples; ++n, ++position) {
       int code = (clip.data[position / 2] >> ((position % 2) * 4)) & 15;
       int step = steps[index], delta = step >> 3;
       if (code & 4) delta += step;
@@ -135,10 +161,13 @@ static void playVoice(uint8_t clipIndex)
       samples[count++] = current; samples[count++] = current;
       previous = predictor;
     }
+    // Pad the final voice fragment too, so the next click starts at a fresh
+    // descriptor after an arbitrarily long quiet interval.
+    while (count < DMA_FRAMES * 2) samples[count++] = 0;
     size_t written = 0;
-    esp_err_t result = i2s_channel_write(channel, samples, count * sizeof(int16_t), &written, 100);
+    esp_err_t result = i2s_channel_write(channel, samples, sizeof(samples), &written, 100);
     lastWriteResult.store(result); lastWriteBytes.store(written);
-    if (result != ESP_OK) return;
+    if (result != ESP_OK || written != sizeof(samples)) { ++writeFailures; parkAudio(); return; }
   }
 }
 
@@ -158,15 +187,30 @@ static void playClicks(void*)
     tone[i] = int32_t(tone[i]) * INT16_MAX / peak;
   TickType_t wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250);
   while (true) {
-    bool received = xQueueReceive(clicks, &click, wait) == pdTRUE;
-    if (!received || sleepRequested.load() || muted.load() || !volume.load()) {
+    click = takeRequest();
+    bool received = click != 0;
+    if (!received) {
+      received = xSemaphoreTake(requestsReady, wait) == pdTRUE;
+      click = takeRequest();
+    }
+    if (audioIdleTimeout(received, click) || sleepRequested.load() || muted.load() || !volume.load() || previewMuted.load()) {
       bool quiet = parkAudio();
       sleepConfirmed.store(quiet && sleepRequested.load());
       wait = quiet ? portMAX_DELAY : pdMS_TO_TICKS(250);
       continue;
     }
-    if (!received || click == 0 || previewMuted.load()) continue;
-    if (!resumeAudio()) { wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250); continue; }
+    if (click == 0) continue;
+    if (!resumeAudio()) {
+      wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250);
+      if (sleepRequested || muted || !volume || previewMuted) continue;
+      // One bounded retry retains the request after a transient I2C failure.
+      delay(10);
+      if (sleepRequested || muted || !volume || previewMuted) continue;
+      if (!resumeAudio()) {
+        if (!(sleepRequested || muted || !volume || previewMuted)) ++writeFailures;
+        wait = parked.load() ? portMAX_DELAY : pdMS_TO_TICKS(250); continue;
+      }
+    }
     wait = pdMS_TO_TICKS(1500);
     if (click >= 2) { playVoice(click - 2); continue; }
     // A -70 to 0 dBFS curve keeps the lower settings quiet while allowing
@@ -181,6 +225,8 @@ static void playClicks(void*)
     esp_err_t result = i2s_channel_write(channel, samples, sizeof(samples), &written, 100);
     lastWriteResult.store(result);
     lastWriteBytes.store(written);
+    if (result == ESP_OK && written == sizeof(samples)) ++clicksWritten;
+    else { ++writeFailures; parkAudio(); }
   }
 }
 
@@ -194,11 +240,11 @@ bool buttonAudioBegin(bool initiallyMuted, uint8_t initialVolume)
   if (!codecWrite(0x00, 0x1F)) return false;
   codecNeedsShutdown = true;
   parkAudio(); // The worker retries an interrupted codec shutdown.
-  clicks = xQueueCreate(1, sizeof(uint8_t));
-  if (!clicks) return false;
+  requestsReady = xSemaphoreCreateBinary();
+  if (!requestsReady) return false;
   if (xTaskCreate(playClicks, "button-audio", 8192, nullptr, 2, nullptr) != pdPASS) {
-    vQueueDelete(clicks);
-    clicks = nullptr;
+    vSemaphoreDelete(requestsReady);
+    requestsReady = nullptr;
     return false;
   }
   ready = true;
@@ -208,21 +254,24 @@ bool buttonAudioBegin(bool initiallyMuted, uint8_t initialVolume)
 void buttonAudioMute(bool value)
 {
   muted.store(value);
-  if (clicks) xQueueReset(clicks);
-  if (clicks) { uint8_t update = 0; xQueueOverwrite(clicks, &update); }
+  clearRequests();
+  if (requestsReady) xSemaphoreGive(requestsReady);
 }
 
 void buttonAudioPlay()
 {
-  if (!ready || muted.load() || previewMuted.load() || sleepRequested.load()) return;
-  uint8_t click = 1;
-  xQueueOverwrite(clicks, &click);
+  if (!ready || muted.load() || previewMuted.load() || sleepRequested.load() || !volume.load()) return;
+  portENTER_CRITICAL(&requestLock);
+  bool accepted = requests.pushClick();
+  portEXIT_CRITICAL(&requestLock);
+  if (accepted) { ++clicksQueued; xSemaphoreGive(requestsReady); }
+  else ++requestsDropped;
 }
 
 void buttonAudioVoice(bool enabled)
 {
   voiceEnabled.store(enabled);
-  if (!enabled && clicks) xQueueReset(clicks);
+  if (!enabled) clearRequests(true);
 }
 
 bool buttonAudioVoiceEnabled() { return voiceEnabled.load(); }
@@ -231,15 +280,17 @@ void buttonAudioSpeak(PetVoice phrase)
 {
   if (!ready || muted.load() || previewMuted.load() || sleepRequested.load() || !voiceEnabled.load() || !volume.load()) return;
   uint8_t message = uint8_t(phrase) + 2;
-  xQueueOverwrite(clicks, &message);
+  portENTER_CRITICAL(&requestLock);
+  requests.speak(message);
+  portEXIT_CRITICAL(&requestLock);
+  xSemaphoreGive(requestsReady);
 }
 
 bool buttonAudioReady() { return ready; }
 bool buttonAudioMuted() { return muted.load(); }
 void buttonAudioSetVolume(uint8_t value) {
-  if (volume.exchange(min(uint8_t(100), value)) && !value && clicks) {
-    uint8_t update = 0;
-    xQueueOverwrite(clicks, &update);
+  if (volume.exchange(min(uint8_t(100), value)) && !value && requestsReady) {
+    clearRequests(); xSemaphoreGive(requestsReady);
   }
 }
 uint8_t buttonAudioVolume() { return volume.load(); }
@@ -261,25 +312,24 @@ void buttonAudioReport(bool sampleClock)
     }
     if (!inputEnabled) PIN_INPUT_DISABLE(mux);
   }
-  PetSerial.printf("{\"event\":\"audio\",\"ready\":%s,\"muted\":%s,\"volume\":%u,\"voice\":%s,\"write_result\":%d,\"write_bytes\":%u,\"mclk_edges\":%d}\n",
+  PetSerial.printf("{\"event\":\"audio\",\"ready\":%s,\"muted\":%s,\"volume\":%u,\"voice\":%s,\"write_result\":%d,\"write_bytes\":%u,\"mclk_edges\":%d,\"clicks_queued\":%u,\"clicks_written\":%u,\"requests_dropped\":%u,\"write_failures\":%u}\n",
                 ready ? "true" : "false", muted.load() ? "true" : "false", volume.load(), voiceEnabled.load() ? "true" : "false",
-                lastWriteResult.load(), lastWriteBytes.load(), edges);
+                lastWriteResult.load(), lastWriteBytes.load(), edges, clicksQueued.load(), clicksWritten.load(), requestsDropped.load(), writeFailures.load());
 }
 
 void buttonAudioPreviewMute(bool enabled)
 {
   previewMuted.store(enabled);
-  if (enabled && clicks) xQueueReset(clicks);
+  if (enabled) clearRequests();
+  if (requestsReady) xSemaphoreGive(requestsReady);
 }
 
 void buttonAudioSleep(bool enabled)
 {
   sleepConfirmed.store(false);
   sleepRequested.store(enabled);
-  if (enabled && clicks) {
-    xQueueReset(clicks);
-    uint8_t update = 0; xQueueOverwrite(clicks, &update);
-  }
+  if (enabled) clearRequests();
+  if (requestsReady) xSemaphoreGive(requestsReady);
 }
 
 bool buttonAudioSleeping() {

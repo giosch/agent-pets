@@ -126,8 +126,9 @@ def test_new_preview_keeps_previous_versioned_setup_pages(monkeypatch,tmp_path):
         page.parent.mkdir(parents=True,exist_ok=True)
         page.write_text(value['version'])
     monkeypatch.setattr(module,'extract_web',extract)
-    versions=[{'version':'0.3.0','preview':True},{'version':'0.3.1','preview':True}]
-    assert module.build(versions,tmp_path)=={'candidate.json':'0.3.1'}
+    versions=[{'version':'0.3.0','platform':'macos-arm64','preview':True},
+              {'version':'0.3.1','platform':'macos-arm64','preview':True}]
+    assert module.build(versions,tmp_path,accepted={})=={'candidate.json':'0.3.1'}
     assert json.loads((tmp_path/'candidate.json').read_text())['version']=='0.3.1'
     for version in ('0.3.0','0.3.1'):
         assert (tmp_path/'device/releases'/version/'index.html').read_text()==version
@@ -141,8 +142,9 @@ def test_promotion_retires_older_preview_feed_but_preserves_its_page(monkeypatch
         page.parent.mkdir(parents=True,exist_ok=True)
         page.write_text(value['version'])
     monkeypatch.setattr(module,'extract_web',extract)
-    versions=[{'version':'0.3.0','preview':True},{'version':'0.3.1','preview':False}]
-    assert module.build(versions,tmp_path)=={'release.json':'0.3.1'}
+    versions=[{'version':'0.3.0','platform':'macos-arm64','preview':True},
+              {'version':'0.3.1','platform':'macos-arm64','preview':False}]
+    assert module.build(versions,tmp_path,accepted={})=={'release.json':'0.3.1'}
     assert not (tmp_path/'candidate.json').exists()
     assert json.loads((tmp_path/'release.json').read_text())['version']=='0.3.1'
     assert (tmp_path/'device/releases/0.3.0/index.html').read_text()=='0.3.0'

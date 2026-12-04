@@ -86,6 +86,55 @@ def source(pack, pose):
     return svg
 
 
+def milliseconds(value):
+    match = re.fullmatch(r'(\d+(?:\.\d+)?)(ms|s)?', value)
+    return float(match[1]) * (1000 if match[2] == 's' else 1) if match else 0
+
+
+def animation_timeline(svg, css_duration=0):
+    """Keep authored discrete exposures and loop boundaries on an explicit clock.
+
+    Continuous CSS/SMIL artwork retains the bounded 8 fps sampling budget. A
+    discrete plate needs only its actual transitions, including its exact intro
+    endpoint; uniform sampling can otherwise replay an intro image on every loop.
+    """
+    duration, intro = css_duration, 0
+    boundaries = {0}
+    discrete = css_duration == 0
+    animations = []
+    for element in ET.fromstring(svg).iter():
+        kind = element.tag.rsplit('}', 1)[-1]
+        if kind not in {'set', 'animate', 'animateTransform', 'animateMotion'}:
+            continue
+        begin = milliseconds(element.get('begin', '0ms'))
+        length = milliseconds(element.get('dur', '0ms'))
+        if length <= 0:
+            continue
+        duration = max(duration, begin + length)
+        if element.get('repeatCount') == 'indefinite':
+            intro = max(intro, begin)
+        is_discrete = kind == 'set' or element.get('calcMode') == 'discrete'
+        discrete = discrete and is_discrete
+        animations.append((element, begin, length, is_discrete))
+    duration = max(1, round(duration or 125))
+    intro = round(intro)
+    if intro >= duration:
+        raise ValueError('Animation repeat must start before its endpoint')
+    for element, begin, length, is_discrete in animations:
+        boundaries.update((round(begin), round(begin + length)))
+        if is_discrete and element.get('keyTimes'):
+            boundaries.update(round(begin + float(t) * length)
+                              for t in element.get('keyTimes').split(';'))
+    if not discrete or not animations:
+        count = max(1, math.ceil(min(duration, 32000) / 125))
+        boundaries.update(round(frame * duration / count) for frame in range(count))
+    boundaries.add(intro)
+    times = sorted(t for t in boundaries if 0 <= t < duration)
+    if len(times) > 65535:
+        raise ValueError('Too many animation exposures for the device')
+    return times, duration, intro
+
+
 def export(browser_path, destination):
     themes = Themes(Path(".debug/no-installed-packs"))
     monke = ROOT / "assets/monke/production/monke.zip"
@@ -93,7 +142,7 @@ def export(browser_path, destination):
         raise FileNotFoundError("Build the accepted Monke pack before exporting device artwork")
     themes.add(read_archive(monke))
     words = array("B")
-    refs, animations, characters, backgrounds, icons = [], [], [], [], []
+    refs, frame_times, animations, characters, backgrounds, icons = [], [], [], [], [], []
     cache = {}
 
     def store(frame):
@@ -120,34 +169,26 @@ def export(browser_path, destination):
                 svg = source(pack, pose)
                 # Fixed CSS viewport reproduces the browser's object-fit: contain box.
                 page.set_content('<style>html,body{margin:0;background:transparent}svg{display:block}</style>' + svg)
-                duration = page.evaluate("""() => {
+                css_duration = page.evaluate("""() => {
                   let end = 0;
                   for (const a of document.getAnimations()) {
                     a.pause(); const t = a.effect.getTiming();
                     end = Math.max(end, Number(t.duration) + Number(t.delay));
                   }
                   for (const s of document.querySelectorAll('svg')) s.pauseAnimations?.();
-                  return end || 125;
+                  return end;
                 }""")
-                intro = 0
-                for element in ET.fromstring(svg).iter():
-                    if element.tag.rsplit('}', 1)[-1] in {'animate', 'animateTransform'}:
-                        def milliseconds(value):
-                            match = re.fullmatch(r'(\d+(?:\.\d+)?)(ms|s)', value)
-                            return float(match[1]) * (1 if match[2] == 'ms' else 1000) if match else 0
-                        begin = milliseconds(element.get('begin', '0ms'))
-                        duration = max(duration, begin + milliseconds(element.get('dur', '0ms')))
-                        if element.get('repeatCount') == 'indefinite':
-                            intro = max(intro, begin)
-                count = max(1, math.ceil(min(duration, 32000) / 125))
+                times, duration, intro = animation_timeline(svg, css_duration)
+                count = len(times)
                 first = len(refs)
-                for frame in range(count):
+                for sample in times:
                     page.evaluate("""t => {
                       for (const a of document.getAnimations()) {a.pause(); a.currentTime = t;}
                       for (const s of document.querySelectorAll('svg')) s.setCurrentTime?.(t / 1000);
-                    }""", frame * duration / count)
+                    }""", sample + 0.01)  # Seek just past rounded SVG keyTimes.
                     png = page.screenshot(omit_background=True, animations="allow")
                     refs.append(store(pixels(png, True)))
+                    frame_times.append(sample)
                 animations.append((len(characters) - 1, pose, first, count, round(duration), round(intro)))
                 print(f"{name}/{pose}: {count} frames, {len(words) // 1024} KiB", flush=True)
         page.set_viewport_size({"width": 480, "height": 280})
@@ -176,6 +217,9 @@ def export(browser_path, destination):
         output.write('};\nstatic const uint32_t artFrames[] = {\n')
         for i in range(0, len(refs), 16):
             output.write(','.join(map(str, refs[i:i+16])) + ',\n')
+        output.write('};\nstatic const uint32_t artFrameTimes[] = {\n')
+        for i in range(0, len(frame_times), 16):
+            output.write(','.join(map(str, frame_times[i:i+16])) + ',\n')
         output.write('};\nstatic const DeviceAnimation artAnimations[] = {\n')
         for character, pose, first, count, period, intro in animations:
             output.write(f'{{{character},"{pose}",{first},{count},{period},{intro}}},\n')

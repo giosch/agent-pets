@@ -1,6 +1,9 @@
 #include "management_link.h"
 #include "build_info.h"
 #include "pet_usb.h"
+#if !ARDUINO_USB_MODE
+#include <tusb.h>
+#endif
 #include <Arduino.h>
 #include <Preferences.h>
 #include <math.h>
@@ -15,6 +18,8 @@
 #include "LGFX_ES3C35P.hpp"
 #include "habitat.h"
 #include "device_art.h"
+#include "animation_timing.h"
+#include "demo_viewer.h"
 #include "button_audio.h"
 #include "bluetooth_link.h"
 
@@ -23,9 +28,20 @@ static LGFX_Sprite canvas(&lcd), backdrop(&lcd), panelCanvas(&lcd);
 static Preferences preferences;
 static bool batteryInstalled = false;
 static uint16_t batteryMv = 0;
+static uint16_t batteryFullMv = BATTERY_FULL_DEFAULT;
+static const char* batteryFullNotice = "";
 static uint32_t lastBatteryRead = 0;
+static bool batteryUsbActive = false;
+static bool usbBusActive() {
+#if !ARDUINO_USB_MODE
+  return tud_mounted() && !tud_suspended();
+#else
+  return bool(PetSerial); // Hardware-CDC fallback: an open host connection only.
+#endif
+}
 static bool powerMenu = false;
 static bool redrawRequested = true;
+static bool displayFrameReady = false;
 static int settingsPage = 0; // 0 habitat, 1 audio, 2 Bluetooth, 3 display, 4 battery
 static SemaphoreHandle_t inputSignal;
 static volatile uint32_t touchInterrupts;
@@ -46,29 +62,50 @@ void habitatWait(uint32_t ms) {
   else delay(min(ms, uint32_t(20)));
 }
 
-static void readBattery(bool force = false)
+static bool readBattery(bool force = false)
 {
-  if (!batteryInstalled || (!force && lastBatteryRead && millis()-lastBatteryRead<15000)) return;
+  if (!batteryInstalled || (!force && lastBatteryRead && millis()-lastBatteryRead<15000)) return false;
   static bool configured = false;
   if (!configured) { analogSetPinAttenuation(8,ADC_11db); configured=true; }
   uint32_t total=0;
   for(int i=0;i<24;++i) total+=analogReadMilliVolts(8);
   uint16_t sample=(total*2+12)/24;
   lastBatteryRead=millis();
-  if (sample < 2500 || sample > 4400) return;
+  if (sample < 2500 || sample > 4400) return false;
   uint16_t previous = batteryMv;
   batteryMv=sample;
-  if (!powerMenu && settingsPage == 4 && previous / 10 != batteryMv / 10) redrawRequested = true;
-  bluetoothBattery(batteryLevel(batteryMv));
+  if (!powerMenu && settingsPage == 4 && batteryReadingChanged(previous,batteryMv,batteryFullMv)) redrawRequested = true;
+  bluetoothBattery(batteryLevel(batteryMv,batteryFullMv));
+  return true;
 }
 
-void habitatBatteryInstalled(bool installed)
+static bool saveBatteryFullReference(uint16_t full)
 {
+  if (!batteryFullReferenceValid(full)) return false;
+  if (preferences.putUShort("batfull",full)!=2 || preferences.getUShort("batfull",0)!=full) return false;
+  batteryFullMv=full;
+  if (batteryInstalled && batteryMv) bluetoothBattery(batteryLevel(batteryMv,batteryFullMv));
+  redrawRequested=true;
+  return true;
+}
+
+bool habitatBatteryInstalled(bool installed)
+{
+  // Reset the reference BEFORE committing removal or fitting a new pack.
+  // A power loss can discard calibration, but cannot enroll a new pack with
+  // the previous pack's full reference. Both native and Web settings use this.
+  if ((!installed || !batteryInstalled) && !saveBatteryFullReference(BATTERY_FULL_DEFAULT)) return false;
+  if (preferences.putBool("battery",installed)!=1 || preferences.getBool("battery",!installed)!=installed) return false;
   batteryInstalled=installed;
-  preferences.putBool("battery",installed);
   if(installed) readBattery(true);
   else { batteryMv=0; bluetoothBattery(-1); }
   redrawRequested = true;
+  return true;
+}
+
+static bool markBatteryFull()
+{
+  return batteryInstalled && readBattery(true) && saveBatteryFullReference(batteryMv);
 }
 
 void habitatBatteryReport()
@@ -78,8 +115,8 @@ void habitatBatteryReport()
     PetSerial.printf("{\"event\":\"battery\",\"installed\":%s}\n",batteryInstalled?"true":"false");
     return;
   }
-  PetSerial.printf("{\"event\":\"battery\",\"installed\":true,\"mv\":%u,\"percent\":%u}\n",
-                batteryMv,unsigned(batteryLevel(batteryMv)));
+  PetSerial.printf("{\"event\":\"battery\",\"installed\":true,\"mv\":%u,\"percent\":%u,\"full_mv\":%u,\"usb_active\":%s,\"charging\":null}\n",
+                batteryMv,unsigned(batteryLevel(batteryMv,batteryFullMv)),batteryFullMv,usbBusActive()?"true":"false");
 }
 
 static uint8_t character = 0, scenery = 1;
@@ -88,12 +125,12 @@ static PowerPolicy powerPolicy;
 static uint8_t idleMinutes = 5;
 static bool wakeTouchGuard = false;
 static String pcActivityToken;
-static ActionWindow deepConfirm, forgetConfirm;
+static ActionWindow deepConfirm, forgetConfirm, batteryFullConfirm;
 static uint32_t receivedSnapshots = 0, renderedFrames = 0;
 static void render();
 static void applyPowerBrightness()
 {
-  uint8_t output = powerPolicy.level(brightness, millis());
+  uint8_t output = displayFrameReady ? powerPolicy.level(brightness, millis()) : 0;
   if (lcd.getBrightness() != output) lcd.setBrightness(output);
 }
 
@@ -166,7 +203,7 @@ void habitatPowerReport()
 {
   const char* stage = habitatScreenOff() ? "off" : powerPolicy.stage == PowerPolicy::Stage::Dimming ? "dimming" : "eco";
   PetSerial.printf("{\"event\":\"power\",\"state\":\"%s\",\"brightness\":%u,\"output\":%u,\"idle_ms\":%u,\"timeout_ms\":%u,\"warning_ms\":%u,\"cpu_mhz\":%u,\"audio_parked\":%s,\"settings\":%d,\"snapshots\":%u,\"frames\":%u,\"touch_irq\":%u,\"touch_reads\":%u,\"wake_cause\":%d}\n",
-    stage,habitatBrightness(),powerPolicy.level(brightness,millis()),millis()-powerPolicy.last,
+    stage,habitatBrightness(),lcd.getBrightness(),millis()-powerPolicy.last,
     powerPolicy.timeout,powerPolicy.warning,getCpuFrequencyMhz(),buttonAudioSleeping()?"true":"false",settingsPage,receivedSnapshots,renderedFrames,touchInterrupts,touchReads,int(esp_sleep_get_wakeup_cause()));
 }
 
@@ -192,13 +229,21 @@ static constexpr uint16_t UI_SECONDARY = uiColor(0x648074);
 
 static void drawBattery()
 {
+  if (settingsPage || demo) return;
   if (!batteryInstalled || batteryMv<2500 || batteryMv>4400) return;
   int x=uiVisible?296:414, y=uiVisible?12:10;
   if(uiVisible) canvas.fillRoundRect(x,y,78,28,9,UI_SURFACE);
   else x-=4;
-  uint8_t percent=batteryLevel(batteryMv);
+  uint8_t percent=batteryLevel(batteryMv,batteryFullMv);
   uint16_t ink=uiVisible?(percent<=15?uiColor(0xAD674B):UI_INK):UI_SECONDARY;
   int bx=x+8, by=y+9;
+  if (batteryUsbActive) {
+    // Small plug to the left of the battery; never assert actual charging.
+    canvas.drawRect(x, by+2, 5, 5, ink);
+    canvas.drawFastVLine(x+1, by, 2, ink);
+    canvas.drawFastVLine(x+3, by, 2, ink);
+    canvas.drawFastVLine(x+2, by+7, 3, ink);
+  }
   canvas.drawRoundRect(bx,by,19,10,2,ink);
   canvas.fillRect(bx+19,by+3,2,4,ink);
   if(percent) canvas.fillRect(bx+2,by+2,max(1,int(percent)*15/100),6,ink);
@@ -223,7 +268,8 @@ struct Departure {
   bool closed = false;
 };
 
-static Pet pets[3], demoPets[3], resting;
+static Pet pets[3], demoPet, resting;
+static DemoViewer demoViewer;
 static Departure departures[3];
 static int petCount = 0;
 static String bubblePet;
@@ -414,10 +460,7 @@ bool habitatReceive(const cJSON* root, bool wireless)
   if (localTime) { clockKnown = true; clockSeconds = localTime->valueint; clockUpdated = now; }
   if (activity && pcActivityToken.length()) changed = pcActivityToken != activity->valuestring;
   pcActivityToken = activity ? activity->valuestring : "";
-  if (changed) {
-    if (count > 0) demo = false;
-    habitatInteraction();
-  }
+  if (changed) habitatInteraction();
   if (announce >= 0) showBubble(pets[announce], true);
   return true;
 }
@@ -488,12 +531,53 @@ static const DeviceAnimation& animation(const String& pose)
   return artAnimations[0];
 }
 
+static uint16_t demoAnimationCount()
+{
+  uint16_t count = 0;
+  for (const auto& art : artAnimations) if (art.character == character) ++count;
+  return count;
+}
+
+static const DeviceAnimation& demoAnimation()
+{
+  uint16_t index = 0;
+  for (const auto& art : artAnimations) {
+    if (art.character == character && index++ == demoViewer.index) return art;
+  }
+  return animation("idle");
+}
+
+static bool changeDemo(const char* action)
+{
+  uint32_t now = millis();
+  if (!strcmp(action, "status")) return true;
+  if (!strcmp(action, "start")) { demo = true; demoViewer.begin(now); }
+  else if (!strcmp(action, "stop")) demo = false;
+  else if (!demo) return false;
+  else if (!strcmp(action, "previous")) demoViewer.step(-1, demoAnimationCount(), now);
+  else if (!strcmp(action, "next")) demoViewer.step(1, demoAnimationCount(), now);
+  else if (!strcmp(action, "replay")) demoViewer.step(0, demoAnimationCount(), now);
+  else return false;
+  habitatInteraction();
+  settingsPage = 0; uiVisible = true; bubbleUntil = 0; lastUiTouch = now;
+  redrawRequested = true;
+  return true;
+}
+
+bool habitatDemo(const char* action)
+{
+  if (!changeDemo(action)) return false;
+  const DeviceAnimation& art = demoAnimation();
+  PetSerial.printf("{\"event\":\"demo\",\"enabled\":%s,\"index\":%u,\"count\":%u,\"pose\":\"%s\",\"label\":\"%s\"}\n",
+                   demo ? "true" : "false", demoViewer.index, demoAnimationCount(), art.pose, demoMeaning(art.pose));
+  return true;
+}
+
 static int drawPet(Pet& pet, const String& pose, int x, int y, int size, uint32_t elapsed)
 {
   const DeviceAnimation& art = animation(pose);
-  if (elapsed >= art.period && art.period > art.intro)
-    elapsed = art.intro + (elapsed - art.intro) % (art.period - art.intro);
-  int frame = min(uint32_t(art.count - 1), elapsed * art.count / max(uint32_t(1), art.period));
+  int frame = animationFrameIndex(elapsed, art.period, art.intro,
+                                 artFrameTimes + art.first, art.count);
   uint16_t colors[3];
   palette(pet.order, colors);
   return drawRle(canvas, artFrames[art.first + frame], 128, 128, x, y, size, colors);
@@ -717,8 +801,8 @@ static void drawPetBubble(uint32_t now)
     drawInfoBubble(176, "CONNECTION", title, words, transport, UI_ACCENT);
     return;
   }
-  Pet* visible = demo ? demoPets : pets;
-  int count = demo ? 3 : petCount;
+  Pet* visible = demo ? &demoPet : pets;
+  int count = demo ? 1 : petCount;
   const Pet* selected = nullptr;
   for (int i = 0; i < count; ++i) if (visible[i].id == bubblePet) selected = &visible[i];
   if (!selected || (bubbleAutomatic && (!connected || !blocking(selected->attention)))) return;
@@ -740,8 +824,8 @@ bool habitatConnectionInfo()
 bool habitatInspect(int index)
 {
   habitatInteraction();
-  if (settingsPage || index < 0 || index >= (demo ? 3 : petCount)) return false;
-  Pet& pet = (demo ? demoPets : pets)[index];
+  if (settingsPage || demo || index < 0 || index >= petCount) return false;
+  Pet& pet = pets[index];
   if (bubblePet == pet.id && int32_t(bubbleUntil - millis()) > 0 && !bubbleAutomatic) bubbleUntil = 0;
   else showBubble(pet, false);
   return true;
@@ -750,8 +834,8 @@ bool habitatInspect(int index)
 static bool inspectAt(int x, int y, uint32_t now)
 {
   if (y < PET_TOP - 8 || y >= PET_TOP + 128) return false;
-  Pet* visible = demo ? demoPets : pets;
-  int count = demo ? 3 : petCount;
+  Pet* visible = pets;
+  int count = petCount;
   for (int i = 0; i < count; ++i) {
     int left = petScreenX(visible[i], now);
     if (x >= left - 6 && x < left + 134) return habitatInspect(i);
@@ -858,6 +942,7 @@ void habitatSettings(int page)
   habitatInteraction();
   deepConfirm.cancel();
   forgetConfirm.cancel();
+  batteryFullConfirm.cancel();
   settingsPage = constrain(page, 0, 4);
   redrawRequested = true;
   uiVisible = true;
@@ -932,14 +1017,22 @@ static void drawSettings()
     canvas.fillRoundRect(386,114,48,24,12,batteryInstalled?UI_ACCENT:UI_LINE);
     canvas.fillCircle(batteryInstalled?422:398,126,9,UI_SURFACE);
     if(batteryInstalled && batteryMv) {
-      canvas.drawString("About "+String(batteryLevel(batteryMv))+"%",162,164);
+      canvas.drawString("About "+String(batteryLevel(batteryMv,batteryFullMv))+"%",162,164);
       char volts[12];snprintf(volts,sizeof(volts),"%u.%02u V",batteryMv/1000,batteryMv%1000/10);
       canvas.drawString(volts,162,195);
     } else if (batteryInstalled) canvas.drawString("Waiting for a reading",162,164);
     canvas.setFont(&fonts::Font0);canvas.setTextColor(UI_SECONDARY);
-    canvas.drawString("Enable when a battery is fitted.",162,240);
-    canvas.drawString("Turn off when you remove it.",162,256);
-    canvas.drawString("Charge is estimated from voltage.",162,280);
+    if (batteryInstalled) canvas.drawString(batteryUsbActive ? "USB data active / charge state unknown" : "No active USB data / charge state unknown",162,222);
+    if (batteryInstalled) {
+      bool confirming=batteryFullConfirm.secondsLeft(esp_timer_get_time())!=0;
+      settingsButton(162,248,276,confirming?"Tap if fully charged":"Mark full",false);
+      canvas.setFont(&fonts::Font0); canvas.setTextDatum(top_left); canvas.setTextColor(UI_SECONDARY);
+      canvas.drawString(*batteryFullNotice?batteryFullNotice:"Only mark full after charging fully.",162,292);
+    } else {
+      canvas.drawString("Enable when a battery is fitted.",162,240);
+      canvas.drawString("Turn off after removing it to reset.",162,256);
+      canvas.drawString("Charge is estimated from voltage.",162,280);
+    }
   } else {
     canvas.setTextColor(UI_INK);
     canvas.drawString(bluetoothName(), 162, 82);
@@ -966,6 +1059,9 @@ cJSON* habitatWebSettings()
   cJSON_AddNumberToObject(result,"idle_minutes",idleMinutes);
   cJSON_AddBoolToObject(result,"battery_installed",batteryInstalled);
   cJSON_AddNumberToObject(result,"battery_mv",batteryMv);
+  cJSON_AddNumberToObject(result,"battery_full_mv",batteryFullMv);
+  cJSON_AddBoolToObject(result,"battery_usb_active",usbBusActive());
+  cJSON_AddNullToObject(result,"battery_charging");
   cJSON_AddNumberToObject(result,"character",character);
   cJSON_AddNumberToObject(result,"scenery",scenery);
   cJSON* characters=cJSON_AddArrayToObject(result,"characters");
@@ -998,11 +1094,10 @@ bool habitatWebSetting(const cJSON* root)
     saved=preferences.putBool("voice",flag)==1 && preferences.getBool("voice",!flag)==flag;
     if(saved) buttonAudioVoice(flag);
   } else if (!strcmp(field,"battery_installed") && boolean) {
-    saved=preferences.putBool("battery",flag)==1 && preferences.getBool("battery",!flag)==flag;
-    if(saved) {
-      batteryInstalled=flag; batteryMv=0;
-      if(flag) readBattery(true); else bluetoothBattery(-1);
-    }
+    saved=habitatBatteryInstalled(flag);
+  } else if (!strcmp(field,"battery_full_mv") && number>=4050 && number<=4300 && batteryInstalled) {
+    // Explicit user-confirmed full point, checked against a fresh valid sample.
+    saved=readBattery(true) && abs(int(batteryMv)-number)<=30 && saveBatteryFullReference(number);
   } else if (!strcmp(field,"idle_minutes") && (number==0 || number==1 || number==5 || number==15 || number==30)) {
     saved=preferences.putUChar("idlemins",number)==1 && preferences.getUChar("idlemins",255)==number;
     if(saved) { idleMinutes=number; powerPolicy.timeout=uint32_t(number)*60000; }
@@ -1021,7 +1116,9 @@ void habitatPowerMenu(bool visible)
 {
   deepConfirm.cancel();
   forgetConfirm.cancel();
+  batteryFullConfirm.cancel();
   habitatInteraction(); powerMenu=visible; bubbleUntil=0; redrawRequested=true;
+  buttonAudioPlay();
 }
 
 static void drawPowerMenu()
@@ -1043,8 +1140,31 @@ static void drawPowerMenu()
 static void drawHabitat(uint32_t now)
 {
   backdrop.pushSprite(&canvas, 0, 0);
-  int count = demo ? 3 : petCount;
-  Pet* visible = demo ? demoPets : pets;
+  if (demo) {
+    const DeviceAnimation& art = demoAnimation();
+    // Draw the selected asset directly: live activity, attention and idle
+    // variations must not substitute a different pose in the viewer.
+    drawPet(demoPet, art.pose, slotX(0, 1), PET_TOP, 128, now - demoViewer.started);
+    canvas.fillRoundRect(12, 12, 214, 52, 10, UI_SURFACE);
+    canvas.setTextColor(UI_INK); canvas.setTextDatum(top_left);
+    canvas.setFont(&fonts::Font2); canvas.drawString("Animation demo", 24, 19);
+    canvas.setTextColor(UI_SECONDARY); canvas.setFont(&fonts::Font0);
+    canvas.drawString(artCharacters[character].name, 24, 43);
+    settingsButton(DemoLayout::exit.x, DemoLayout::exit.y, DemoLayout::exit.width, "End demo", false);
+    canvas.setTextDatum(middle_center); canvas.setTextColor(UI_INK);
+    canvas.setFont(&fonts::Font4);
+    canvas.drawString(demoMeaning(art.pose), 240, 88);
+    canvas.setFont(&fonts::Font2); canvas.setTextColor(UI_SECONDARY);
+    canvas.drawString(String(demoViewer.index + 1) + " / " + String(demoAnimationCount()), 240, 115);
+    canvas.fillRect(0, 263, 480, 57, UI_PAPER);
+    canvas.drawFastHLine(0, 263, 480, UI_LINE);
+    settingsButton(DemoLayout::previous.x, DemoLayout::previous.y, DemoLayout::previous.width, "Previous", false);
+    settingsButton(DemoLayout::replay.x, DemoLayout::replay.y, DemoLayout::replay.width, "Replay", false);
+    settingsButton(DemoLayout::next.x, DemoLayout::next.y, DemoLayout::next.width, "Next");
+    return;
+  }
+  int count = petCount;
+  Pet* visible = pets;
   if (!count) { count = 1; visible = &resting; resting.targetX = slotX(0, 1); }
   canvas.setFont(&fonts::Font2);
   for (int i = 0; i < count; ++i) {
@@ -1084,7 +1204,7 @@ static void drawHabitat(uint32_t now)
       drawPet(departure.pet, departure.closed ? "departing" : "walking",
               departure.pet.targetX + (departure.closed ? 0 : age * 80 / 650), PET_TOP, 128, age);
   }
-  int extra = demo ? 1 : max(0, totalPets - petCount);
+  int extra = max(0, totalPets - petCount);
   if (uiVisible) {
     canvas.setTextDatum(top_left);
     canvas.setTextColor(UI_INK);
@@ -1140,18 +1260,8 @@ static void drawGiftBanner()
     settingsButton(320, 218, 152, "Use this pet", true);
 }
 
-static void render()
+static void present()
 {
-  ++renderedFrames;
-  if (powerMenu) drawPowerMenu();
-  else {
-    if (settingsPage) drawSettings();
-    else drawHabitat(millis());
-    if (giftBusy() || (giftWelcome() && !connected && !settingsPage)) {
-      drawGiftBanner();
-    }
-    drawBattery();
-  }
   // ST77922 hardware rotation differs from the inherited ST77916 mapping.
   // Rotate the finished scene into the current landscape placement on the 320x480 panel.
   const uint16_t* source = static_cast<const uint16_t*>(canvas.getBuffer());
@@ -1161,10 +1271,47 @@ static void render()
       destination[panelY * 320 + panelX] = source[(319 - panelX) * 480 + panelY];
   }
   panelCanvas.pushSprite(0, 0);
+  lcd.waitDMA();
+  displayFrameReady = true;
+  ++renderedFrames;
+}
+
+static void render()
+{
+  if (powerMenu) drawPowerMenu();
+  else {
+    if (settingsPage) drawSettings();
+    else drawHabitat(millis());
+    if (giftBusy() || (giftWelcome() && !connected && !settingsPage && !demo)) drawGiftBanner();
+    drawBattery();
+  }
+  present();
+}
+
+void habitatPrepareRestart(const char* message)
+{
+  habitatInteraction();
+  canvas.fillScreen(UI_PAPER);
+  canvas.setTextColor(UI_INK); canvas.setTextDatum(middle_center);
+  canvas.setFont(&fonts::Font4); canvas.drawString(message, 240, 144);
+  canvas.setFont(&fonts::Font2); canvas.setTextColor(UI_SECONDARY);
+  canvas.drawString("One moment...", 240, 182);
+  present();
+  applyPowerBrightness();
+}
+
+void habitatBlankDisplay()
+{
+  displayFrameReady = false;
+  lcd.setBrightness(0);
+  lcd.waitDMA();
+  lcd.fillScreen(0);
+  lcd.waitDMA();
 }
 
 void habitatBegin()
 {
+  lcd.setBrightness(0); // LGFX init must never apply its default full brightness.
   if (!lcd.init()) { while (true) delay(1000); }
   lcd.setRotation(0);
   lcd.setBrightness(0); // Restore the saved level before the first frame.
@@ -1181,6 +1328,8 @@ void habitatBegin()
   }
   preferences.begin("habitat", false);
   batteryInstalled=preferences.getBool("battery",false);
+  uint16_t full=preferences.getUShort("batfull",BATTERY_FULL_DEFAULT);
+  batteryFullMv=batteryInstalled && batteryFullReferenceValid(full)?full:BATTERY_FULL_DEFAULT;
   readBattery();
   pinMode(0, INPUT_PULLUP);
   inputSignal = xSemaphoreCreateBinary();
@@ -1193,7 +1342,7 @@ void habitatBegin()
   powerPolicy.timeout = uint32_t(idleMinutes) * 60000;
   powerPolicy.last = millis();
   brightness = constrain(preferences.getUChar("brightness", 200), 3, 255);
-  lcd.setBrightness(brightness);
+  // The first complete frame enables the saved brightness.
   character = preferences.getUChar("character", 0) % (sizeof(artCharacters) / sizeof(artCharacters[0]));
   scenery = preferences.getUChar("scenery", 1) % (sizeof(artBackdrops) / sizeof(artBackdrops[0]));
   buttonAudioBegin(preferences.getBool("muted", false), preferences.getUChar("volume", 40));
@@ -1202,16 +1351,10 @@ void habitatBegin()
   loadBackdrop();
   resting.activity = "resting";
   resting.attention = "none";
-  for (int i = 0; i < 3; ++i) {
-    demoPets[i].id = "demo" + String(i);
-    demoPets[i].order = i;
-    demoPets[i].title = "Demo pet " + String(i + 1);
-    demoPets[i].attention = "none";
-    demoPets[i].activity = i == 0 ? "editing" : i == 1 ? "researching" : "idle";
-    demoPets[i].targetX = slotX(i, 3);
-    demoPets[i].calls = i == 1 ? 2 : 0;
-    demoPets[i].helpers = i == 0 ? 2 : 0;
-  }
+  demoPet.id = "animation-demo";
+  demoPet.order = 0;
+  demoPet.attention = "none";
+  demoPet.targetX = slotX(0, 1);
 }
 
 uint32_t habitatTick()
@@ -1235,6 +1378,11 @@ uint32_t habitatTick()
   previousLink = link;
   connected = link == LinkState::Live;
   readBattery();
+  bool usbActive = usbBusActive();
+  if (batteryUsbActive != usbActive) {
+    batteryUsbActive = usbActive;
+    if (batteryInstalled) redrawRequested = true;
+  }
   static bool wasTouched = false;
   static uint32_t lastButtonTouch = 0;
   int32_t x = 0, y = 0;
@@ -1252,21 +1400,30 @@ uint32_t habitatTick()
   bool firstTouch = touched && !wasTouched && !wakeTouchGuard && now - lastButtonTouch >= 160;
   if (firstTouch && !powerMenu) redrawRequested = true;
   if (touched && uiVisible) lastUiTouch = now;
-  if (uiVisible && !settingsPage && !touched && now - lastUiTouch >= UI_IDLE_MS) {
+  if (uiVisible && !settingsPage && !demo && !touched && now - lastUiTouch >= UI_IDLE_MS) {
     uiVisible = false;
   }
   if (giftBusy() || giftTransitioning()) {
     // Keep touch scanning and wake handling, but no settings/exit during commit.
-  } else if (giftWebSetup() && firstTouch && !settingsPage && !powerMenu && x>=320 && x<=472 && y>=218 && y<=256) {
-    giftFinish(); lastButtonTouch=now;
+  } else if (giftWebSetup() && firstTouch && !settingsPage && !powerMenu && !demo && x>=320 && x<=472 && y>=218 && y<=256) {
+    if (giftFinish()) buttonAudioPlay(); lastButtonTouch=now;
   } else if (powerMenu) {
     if(firstTouch) {
       lastButtonTouch=now;
       if(x>=112 && x<=368 && y>=162 && y<=202) habitatDeepSleep();
       else if(x>=112 && x<=368 && y>=216 && y<=256) habitatPowerMenu(false);
     }
+  } else if (demo && !settingsPage) {
+    if (firstTouch) {
+      lastButtonTouch = now;
+      if (DemoLayout::exit.contains(x, y)) {
+        changeDemo("stop"); buttonAudioPlay();
+      } else if (DemoLayout::previous.contains(x, y)) { changeDemo("previous"); buttonAudioPlay(); }
+      else if (DemoLayout::next.contains(x, y)) { changeDemo("next"); buttonAudioPlay(); }
+      else if (DemoLayout::replay.contains(x, y)) { changeDemo("replay"); buttonAudioPlay(); }
+    }
   } else if (firstTouch && !settingsPage && x >= 0 && x <= (uiVisible ? 198 : 44) && y >= 0 && y <= 44) {
-    habitatConnectionInfo(); lastButtonTouch = now;
+    habitatConnectionInfo(); buttonAudioPlay(); lastButtonTouch = now;
   } else if (firstTouch && !settingsPage && inspectAt(x, y, now)) {
     lastButtonTouch = now;
   } else if (firstTouch && !settingsPage && int32_t(bubbleUntil - now) > 0 && y >= (uiVisible ? 44 : 32) && y < 136) {
@@ -1283,9 +1440,9 @@ uint32_t habitatTick()
         settingsPage = 0;
         buttonAudioPlay();
       } else if (x >= 150 && x <= 280 && y >= 12 && y <= 50) {
-        if (giftWebSetup()) giftFinish(); else giftRearm();
+        if (giftWebSetup() ? giftFinish() : giftRearm()) buttonAudioPlay();
       } else if (x >= 292 && x <= 410 && y >= 12 && y <= 50) {
-        demo = !demo; settingsPage = 0; uiVisible = false; bubbleUntil = 0;
+        changeDemo(demo ? "stop" : "start"); buttonAudioPlay();
       } else if (x >= 14 && x <= 126 && y >= 82 && y <= 122) {
         settingsPage = 1;
         buttonAudioPlay();
@@ -1298,7 +1455,13 @@ uint32_t habitatTick()
       } else if (x >= 14 && x <= 126 && y >= 238 && y <= 278) {
         settingsPage = 4; readBattery(); buttonAudioPlay();
       } else if (settingsPage == 4 && x >= 366 && x <= 454 && y >= 102 && y <= 148) {
-        habitatBatteryInstalled(!batteryInstalled); buttonAudioPlay();
+        habitatBatteryInstalled(!batteryInstalled); batteryFullConfirm.cancel(); batteryFullNotice=""; buttonAudioPlay();
+      } else if (settingsPage == 4 && batteryInstalled && x>=162 && x<=438 && y>=248 && y<=288) {
+        if (batteryFullConfirm.secondsLeft(esp_timer_get_time())) {
+          batteryFullConfirm.cancel();
+          batteryFullNotice=markBatteryFull()?"Full reference saved.":"Could not read/save. Try again.";
+        } else { batteryFullNotice=""; batteryFullConfirm.arm(esp_timer_get_time(),5); }
+        buttonAudioPlay();
       } else if (settingsPage == 3 && x >= 152 && x <= 448 && y >= 132 && y <= 174) {
         adjustingBrightness = true;
       } else if (settingsPage == 3 && x >= 162 && x <= 438 && y >= 190 && y <= 230) {
@@ -1309,7 +1472,7 @@ uint32_t habitatTick()
         buttonAudioPlay();
       } else if (settingsPage == 3 && x >= 162 && x <= 438 && y >= 248 && y <= 288) {
         if (deepConfirm.secondsLeft(esp_timer_get_time())) { deepConfirm.cancel(); habitatDeepSleep(); }
-        else deepConfirm.arm(esp_timer_get_time(), 5);
+        else { deepConfirm.arm(esp_timer_get_time(), 5); buttonAudioPlay(); }
       } else if (settingsPage == 1 && x >= 366 && x <= 454 && y >= 102 && y <= 148) {
         buttonAudioMute(!buttonAudioMuted());
         preferences.putBool("muted", buttonAudioMuted());
@@ -1328,7 +1491,7 @@ uint32_t habitatTick()
         else bluetoothPair();
         buttonAudioPlay();
       } else if (settingsPage == 2 && x >= 162 && x <= 438 && y >= 260 && y <= 300) {
-        if (giftWebSetup()) giftFinish(); else giftRearm();
+        if (giftWebSetup() ? giftFinish() : giftRearm()) buttonAudioPlay();
       } else if (settingsPage == 2 && x >= 162 && x <= 438 && y >= 206 && y <= 246) {
         if (forgetConfirm.secondsLeft(esp_timer_get_time())) { forgetConfirm.cancel(); bluetoothForget(); }
         else forgetConfirm.arm(esp_timer_get_time(), 5);
@@ -1375,13 +1538,13 @@ uint32_t habitatTick()
     buttonAudioPlay();
   }
   wasTouched = touched;
-  if (demo) demoPets[2].attention = now / 6000 % 2 ? "ready" : "approval";
   now = millis(); // Wake and input handlers may have advanced time.
   PowerPolicy::Stage previous = powerPolicy.stage;
   powerPolicy.tick(now);
   if (previous != powerPolicy.stage) {
     redrawRequested = true;
     if (habitatScreenOff()) {
+      displayFrameReady = false;
       // The integrated touch controller stops reporting during LCD SLPIN.
       // Keep it scanning in connected screen-off; sleep the panel only in deep sleep.
       lcd.setBrightness(0);
@@ -1391,8 +1554,9 @@ uint32_t habitatTick()
   }
   if (settingsPage != 3) deepConfirm.cancel();
   if (settingsPage != 2) forgetConfirm.cancel();
+  if (settingsPage != 4) batteryFullConfirm.cancel();
   static bool wasConfirming = false;
-  bool confirming = deepConfirm.secondsLeft(esp_timer_get_time()) || forgetConfirm.secondsLeft(esp_timer_get_time());
+  bool confirming = deepConfirm.secondsLeft(esp_timer_get_time()) || forgetConfirm.secondsLeft(esp_timer_get_time()) || batteryFullConfirm.secondsLeft(esp_timer_get_time());
   if (confirming != wasConfirming) redrawRequested = true;
   wasConfirming = confirming;
   if (settingsPage == 2 && !powerMenu) {
@@ -1404,7 +1568,7 @@ uint32_t habitatTick()
   static uint32_t lastFrame = 0;
   bool animated = !settingsPage && !powerMenu;
   uint32_t frameMs = touched ? 60 : 125;
-  if (!habitatScreenOff() && ((redrawRequested && now-lastFrame >= 60) || (animated && now-lastFrame >= frameMs))) {
+  if (!giftTransitioning() && !habitatScreenOff() && (!displayFrameReady || (redrawRequested && now-lastFrame >= 60) || (animated && now-lastFrame >= frameMs))) {
     lastFrame=now; render(); redrawRequested=false;
   }
   applyPowerBrightness();
@@ -1449,10 +1613,12 @@ bool habitatDeepSleep(uint32_t testWakeSeconds)
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   if (esp_sleep_enable_ext1_wakeup_io(1ULL, ESP_EXT1_WAKEUP_ANY_LOW)!=ESP_OK) return false;
   if (testWakeSeconds) esp_sleep_enable_timer_wakeup(uint64_t(testWakeSeconds)*1000000ULL);
+  // Hide the outgoing screen before audio/BT teardown or panel sleep commands.
+  habitatBlankDisplay();
   buttonAudioSleep(true);
   uint32_t start=millis();
   while (!buttonAudioSleeping() && millis()-start<2000) delay(10);
-  if (!buttonAudioSleeping()) { buttonAudioSleep(false); return false; }
+  if (!buttonAudioSleeping()) { buttonAudioSleep(false); redrawRequested=true; return false; }
   lcd.setBrightness(0); lcd.sleep();
   bluetoothSleep();
   pinMode(41,OUTPUT); digitalWrite(41,LOW);

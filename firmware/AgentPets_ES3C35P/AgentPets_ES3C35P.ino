@@ -15,6 +15,9 @@ static bool discarding = false;
 
 void setup()
 {
+  // Establish safe levels before releasing deep-sleep output holds.
+  pinMode(41, OUTPUT); digitalWrite(41, LOW);
+  pinMode(1, OUTPUT); digitalWrite(1, HIGH);
   gpio_deep_sleep_hold_dis(); gpio_hold_dis(GPIO_NUM_41); gpio_hold_dis(GPIO_NUM_1);
   rtc_gpio_deinit(GPIO_NUM_0);
   setCpuFrequencyMhz(160);
@@ -45,6 +48,10 @@ void loop()
         // Management owns every USB write, including legacy maker commands.
         else if (giftBusy() || giftTransitioning() || giftWebSetup()) {}
         else if (strcmp(habitatString(root, "type"), "capture") == 0) habitatCapture();
+        else if (strcmp(habitatString(root, "type"), "demo") == 0) {
+          if (!habitatDemo(habitatString(root, "action")))
+            PetSerial.println("{\"event\":\"demo\",\"ok\":false,\"error\":\"Invalid demo action\"}");
+        }
         else if (strcmp(habitatString(root, "type"), "preview_mute") == 0) {
           const cJSON* enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");
           if (cJSON_IsBool(enabled)) buttonAudioPreviewMute(cJSON_IsTrue(enabled));

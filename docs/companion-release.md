@@ -16,6 +16,8 @@ Existing installed paths, label and ownership markers deliberately retain histor
 
 ## Matching release artifacts
 
+Agent Pets 1.0.0 uses one version for the companion wheel/source distribution, firmware and versioned browser updater. Build and verify the final version-stamped bytes before acceptance. A test firmware image with a different embedded version or build identity is evidence for its source behavior, not a byte-identical substitute for the release image.
+
 1. Change the package version in `pyproject.toml` before publishing changed release bytes. Every published version has immutable assets.
 2. Companion release CI builds the pinned S3 image using `tools/build_firmware.py`. `tools/package_companion.py prepare` stages the matching firmware and browser updater into the package before the wheel build. `finish` verifies byte identity and produces the descriptor, checksums, browser ZIP and maker recovery ZIP. The same staged assets belong in the source distribution.
 3. Run Python tests, foreground browser acceptance, website browser/protocol checks, package installation checks, and native Mac lifecycle/HID teardown smoke checks. Intel native CI is separate from target Apple-silicon and physical device acceptance. Optional ARM runner coverage must not gate all progress on runner availability.

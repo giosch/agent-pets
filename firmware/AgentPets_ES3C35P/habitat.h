@@ -13,6 +13,7 @@ const char* habitatString(const cJSON* object, const char* field);
 bool habitatInspect(int index);
 
 bool habitatConnectionInfo();
+bool habitatDemo(const char* action);
 
 uint8_t habitatBrightness();
 void habitatSetBrightness(int percent, bool save = true);
@@ -23,12 +24,14 @@ void habitatPowerReport();
 void habitatPowerTest(uint32_t timeout, uint32_t warning);
 bool habitatDeepSleep(uint32_t testWakeSeconds = 0);
 
-void habitatBatteryInstalled(bool installed);
+bool habitatBatteryInstalled(bool installed);
 void habitatBatteryReport();
 
 void habitatPowerMenu(bool visible = true);
 
 bool habitatHealthy();
 void habitatGiftChanged();
+void habitatPrepareRestart(const char* message);
+void habitatBlankDisplay();
 cJSON* habitatWebSettings();
 bool habitatWebSetting(const cJSON* root);

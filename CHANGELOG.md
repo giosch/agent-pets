@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 — Release candidate
+
+- Unify the on-demand companion, touchscreen firmware, browser setup and offline updater under one release version for supported Mac, Windows and Ubuntu computers.
+- Preserve button feedback during competing speech and idle audio shutdown; add bounded startup retry and audio diagnostics.
+- Keep the backlight dark until a complete boot/wake frame is ready, and show deliberate Web setup/update transitions before restarting.
+- Add explicit full-battery calibration and an active-USB indicator while keeping actual charge state unknown.
+- Add the on-device animation viewer and preserve authored pose timing, including the complete Monke external-tool loop.
+
 ## 0.3.2 — Preview candidate
 
 - Start with one local agent and the physical pet. Complete first use after its wired display acknowledges the new chat.

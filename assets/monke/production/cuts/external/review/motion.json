@@ -1,21 +1,28 @@
 {
-  "candidate": "7ec5317c26b080ad812eb416c422360b08afd05e376c43fdb58f99b7283a95b0",
-  "agent": "/root/batch01_motion",
+  "agent": "/root/cloud_motion_review",
+  "blind_read": "The monkey loads a question into a bucket, braces its feet and hauls it up to a cloud. A checked card comes back down. The monkey shows it off, tosses it back into the bucket and claps with a grin. After the clap it crouches over the next question. I read the same sequence in both palettes.",
+  "inspection_limitations": "I reconstructed playback from all nine GIF frames and their durations, inspected the native-size and enlarged exposure strip, and evaluated the SVG opacity schedule at all nine exposure midpoints across two cycles. I did not watch live browser or device playback.",
+  "evidence": [
+    {
+      "pose": "270\u2013830 ms, grip and high pull",
+      "observation": "The hands close on the diagonal rope before the bucket reaches the cloud. The bent legs and backward lean put the monkey's weight behind the pull. The 330 ms high pose gives the eye time to follow the rope up to the question."
+    },
+    {
+      "pose": "1450\u20132330 ms, toss and applause",
+      "observation": "The checked card passes from the raised hand through an airborne position to the low bucket. Hands together, apart for 130 ms, then together again establish a clap. The grin and final 340 ms hold give the self-congratulation its own beat."
+    },
+    {
+      "pose": "2330 ms seam and second cycle",
+      "observation": "The cut from the finishing clap to the crouch introduces a fresh question. All nine SVG exposures recur in order in the next 2330 ms. The abrupt reset reads as the start of another job. This differs appropriately from the approval reference, where the waiting phase sustains the pleading pose with a blink."
+    }
+  ],
+  "polish": [
+    "At the cycle boundary, the low bucket shifts sideways as the next question appears. Keeping it on the same vertical line could soften the cut. The next cycle already reads clearly."
+  ],
+  "candidate": "bec33de09f062217e93eabff6249b40be74436342c07411fe4206a02dff47fa1",
   "role": "motion",
   "model": "gpt-6.2-astra",
   "effort": "high",
   "verdict": "pass",
-  "blind_read": "A bucket hoist delivers a question to a cloud and brings a check back. Monke appears to applaud.",
-  "inspection": "Reinspected the revised native and enlarged drawings and actual waiting exposures after the initial blind review.",
-  "evidence": [
-    {
-      "pose": "270\u20131450 ms, hoist and answer",
-      "observation": "The question rises on the rope. The bucket returns a check, which is shown in the hand before it leaves toward the bucket."
-    },
-    {
-      "pose": "1660 ms onward, waiting",
-      "observation": "The two palms now separate, with air between the raised hand and the opposite hand. They come together again with the contact accents, giving the applause a distinct rhythm."
-    }
-  ],
   "blockers": []
 }

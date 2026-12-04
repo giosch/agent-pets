@@ -1,5 +1,11 @@
 # Acceptance and remaining work
 
+## Agent Pets 1.0.0
+
+The 1.0 candidate combines the existing supported companion platforms with the reviewed audio, battery-estimate, animation-viewer and display-transition fixes. Its final version-stamped firmware and packaged wheel require their own recorded hashes and checks before promotion. The maker accepted the source-equivalent 0.3.6 `feedback-test3` firmware after real-device audio, calibration, deep-sleep and Web setup checks; those observations are retained as earlier-candidate evidence.
+
+Use the release checklist below for the exact 1.0 artifacts. Preserve the distinction between native CI, a virtual graphical login and a physical target computer. Previous platform acceptance and waivers remain scoped to their recorded versions.
+
 ## Recorded evidence
 
 Managed Apple-silicon Mac installation, real USB/wireless agent activity, closed setup windows and sleep/wake passed by maker report on 2026-12-03. Later Web ownership, demand lifecycle and a6 cable-switch/Pause/Resume checks also passed by report. These establish those candidates' behavior, not acceptance of subsequent builds.

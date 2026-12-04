@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-04",
+  "scope": "Earlier firmware candidate, source-equivalent to the display changes staged for 1.0; final 1.0 bytes require qualification.",
+  "firmware": {
+    "file": "firmware.bin",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "version": "0.3.6",
+    "build": "feedback-test3",
+    "size": 3244576,
+    "sha256": "3cd8480844a9abb78367b8af9b1edb3e233b0519d15a0be5689f7768262117fc"
+  },
+  "review": "Astra reviewed and all reported blockers were fixed.",
+  "audio": {
+    "queued": 20,
+    "written": 20,
+    "dropped": 0,
+    "failures": 0,
+    "user_report": "Regular and spaced beeps all sounded consistent."
+  },
+  "battery": {
+    "user_confirmed_full": true,
+    "raw_full_reference_mv": 4139,
+    "after_deep_sleep": {
+      "event": "battery",
+      "installed": true,
+      "mv": 4142,
+      "percent": 100,
+      "full_mv": 4139,
+      "usb_active": true,
+      "charging": null
+    },
+    "actual_charge_state": "Unknown; plug indicates active USB data."
+  },
+  "power": {
+    "screen_off_output": 0,
+    "wake_output": 255,
+    "timer_wake_cause": 4
+  },
+  "web_setup": {
+    "same_unit": "ECD61B3B2B88",
+    "returned_live": true,
+    "preferences_preserved": true
+  },
+  "user_final_report": "works for me",
+  "limits": [
+    "Final physical Next count was not captured; USB was absent during final cleanup.",
+    "Bulk framebuffer capture was followed by a diagnostic timeout; timing/audio checks were run separately.",
+    "These checks do not establish native Mac background Bluetooth or Ubuntu physical device acceptance."
+  ]
+}
