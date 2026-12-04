@@ -54,6 +54,7 @@ async function main(){
     context.on('weberror',error=>errors.push(error.error().message));
     const page=await context.newPage();
     await page.goto(url);
+    assert.equal(await page.locator('#faq details[open]').count(),0);
     await page.selectOption('#platform','windows');
     await page.getByText(/The installer listing is unavailable/).waitFor();
     assert.equal(await page.locator('#copy-install').isVisible(),false);
@@ -87,6 +88,16 @@ async function main(){
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:'site-mobile.png',fullPage:true});
+    await page.locator('#setup').getByRole('link',{name:'Go wireless steps'}).click();
+    await page.locator('#bluetooth-companion-offline').waitFor();
+    assert.equal(await page.locator('#faq details[open]').count(),1);
+    await page.locator('#faq details[open] summary').click();
+    assert.equal(await page.locator('#faq details[open]').count(),0);
+    const linkedPage=await context.newPage();
+    await linkedPage.goto(url+'/#bluetooth-companion-offline');
+    await linkedPage.locator('#bluetooth-companion-offline').waitFor();
+    assert.equal(await linkedPage.locator('#faq details[open]').count(),1);
+    await linkedPage.close();
     await page.goto(url+'/connections#manage=fixture-private-key');
     await page.locator('#journey').getByText(/Which coding agent/).waitFor();
     await page.getByRole('button',{name:'Connect Claude Code'}).click();
