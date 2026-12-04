@@ -20,6 +20,8 @@ The exact 0.3.1 artifacts were promoted to the accepted release on 2026-12-04. T
 
 ### Windows and Ubuntu candidates
 
+[0.3.3 candidate results](qa/native-companion-0.3.3.json) record Windows USB acknowledgements, active and paused Windows rollback, and cold activation from both installed hook commands on Windows and Ubuntu. Physical acceptance remains open for both platforms.
+
 Use the exact wheel in a regular interactive Windows 11 x64 or Ubuntu Desktop 26.04 x64 login. The automated installed-wheel smoke exercises disposable agent configuration, native activation, idle exit, cold hook replay, pause/resume and uninstall. Run `host/tests/native/smoke_desktop_demand.py WHEEL` with the Python 3.14 interpreter of a tool environment installed from that same wheel. Allow at least one full idle grace period.
 
 1. Connect the USB pet and select Codex in Connections. Review the hook in Codex. Close the setup windows, let the companion rest, and send a prompt in a new local chat. Confirm that the pet acknowledges the scene and tap it to verify the chat. Repeat with Claude Code, recording the exact CLI, desktop or editor client used.
@@ -35,7 +37,7 @@ Record each platform separately, including OS, wheel SHA-256, agent versions, ob
 - Audit all 35 Monke poses without rewriting reviewed bytes; regenerate the pack and temporary device artwork in isolation and confirm Monke is present.
 - Build firmware and inspect the maker recovery archive: readable matching instructions, current bootloader/partition assets, and exact known-good app-image SHA.
 - Run foreground browser, website fixture, protocol/negative-transfer tests and deployment-dispatch checks. Record that browser demand-restart rediscovery remains deferred.
-- On the target managed Mac, use the exact candidate package/firmware. Exercise Claude Code, USB/wireless/native permissions, transport switches, offline Chrome update, Done/enrollment, sleep/logout recovery, maintenance and zero idle process. Record the supplied platform details and explicit coverage limits. Codex hardware testing and the Windows installed companion are deferred by the maker; Chrome version is not a release gate.
+- On the target managed Mac, use the exact candidate package/firmware. Exercise Claude Code, USB/wireless/native permissions, transport switches, offline Chrome update, Done/enrollment, sleep/logout recovery, maintenance and zero idle process. Record the supplied platform details and explicit coverage limits. Recording the Chrome version is optional. The maker deferred Codex hardware testing on the Mac. Windows has its own checklist above.
 - Demonstrate battery-fitted assembled-case BOOT/RESET recovery and both management-capable slots. USB removal is not a battery-powered reset.
 - Promote only the exact accepted artifacts. Do not substitute foreground tests, Intel/ARM CI or an older user report for physical acceptance.
 

@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-04",
+  "status": "preview",
+  "wheel": {
+    "filename": "agent_pets_habitat-0.3.3-py3-none-any.whl",
+    "source": "b2b1c8ae5e4adbe55c8b79b5e0b86d8db0acc513",
+    "sha256": "8ff81af51959686d626def76bf90b447960761f3dfe5d344839f6231646b4478",
+    "bundled_firmware_sha256": "3430f49b868ea559ef7077232f9b31592c0ac566cdc565a086570c9f2dddea50"
+  },
+  "windows": {
+    "os": "Windows 11 x64 build 26300",
+    "python": "3.14.10",
+    "codex_cli": "0.171.0-alpha.13.2",
+    "package": "Exact wheel listed above installed with uv.",
+    "lifecycle": "Per-user Task Scheduler activation, normal idle exit, cold replay of both stored hook commands, pause, resume and uninstall passed in a disposable profile.",
+    "maintenance": "Upgraded from 0.3.3a1 to 0.3.3 and rolled back while paused and while active. Both agent integrations survived, the paused upgrade kept the stored hook commands byte-identical, and the previous runtime resumed.",
+    "usb": {
+      "board": "es3c35p",
+      "firmware": "0.3.1",
+      "role": "live",
+      "port": "COM7",
+      "warm": "After enrollment, the same physical unit acknowledged a synthetic Codex SessionStart and SessionEnd. Its scenes went from zero sessions to one and back to zero.",
+      "cold": "The installed companion reached dormant state and released its wake marker at the normal timeout. The stored Codex command then woke the worker. From invocation to the observed physical USB acknowledgement took 1.0 seconds. The pet acknowledged the removal on SessionEnd.",
+      "cold_ack_sequence": [3, 4]
+    },
+    "real_agents": "Codex registration and command probe passed. Codex reported the installed hooks need review. A real user prompt has yet to complete onboarding. The Claude Code client was unavailable on this machine."
+  },
+  "ubuntu": {
+    "os": "Ubuntu 26.04.1 LTS x64",
+    "environment": "Hosted runner with a virtual X11 login registered with logind and a running systemd user manager.",
+    "package": "CI wheel built from the same companion code. The local Windows-tested wheel includes separately staged matching offline firmware.",
+    "lifecycle": "Installed with normal-user privileges. Both stored hook forms replayed after idle exit through the real systemd path and service. Pause, resume, uninstall and binary serial, HID and GATT imports passed.",
+    "native_job": "https://github.com/giosch/agent-pets/actions/runs/47329351401/job/145028674359",
+    "physical_device": "Pending"
+  },
+  "remaining": [
+    "Real interactive Codex and Claude Code activity on each target, including visible confirmation on the pet.",
+    "Native Bluetooth pairing, battery operation, suspend/resume and first hook after a fresh login on both targets.",
+    "Physical Ubuntu USB access, Web setup handoff, offline firmware update and reconnection on each target."
+  ]
+}
