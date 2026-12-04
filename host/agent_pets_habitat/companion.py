@@ -174,7 +174,12 @@ class Companion:
         for port in candidates:
             try:
                 link = USBLink(port.device, software_cdc=is_software_cdc(port))
-            except (OSError, ValueError, TimeoutError):
+            except OSError as error:
+                # pyserial wraps the original EACCES as a SerialException.
+                if sys.platform == "linux" and (error.errno == 13 or "Permission denied" in str(error)):
+                    raise PermissionError(f"USB access denied for {port.device}. Check the active user's serial-device permissions, then reconnect the pet.") from error
+                continue
+            except ValueError:
                 continue
             if link.info.get("usb_role", "live") != "live" or (unit and link.info["unit"] != unit):
                 link.close()
@@ -188,11 +193,14 @@ class Companion:
             return None, None
         from .hid_display import HidDisplay
         from .device_display import hid_call, gatt_connection
+        hid_access_error = None
         try:
             matches = await self.hid_discovery.find() if self.hid_discovery else None
             hid = await hid_call(HidDisplay.open, None, unit, matches)
             if hid:
                 return hid, None
+        except PermissionError as error:
+            hid_access_error = error
         except (OSError, ValueError):
             pass
         # UUID is only a CoreBluetooth discovery hint; DIS unit identity is checked
@@ -222,6 +230,8 @@ class Companion:
                 self.saved["bluetooth_address"] = device.address
                 write_json_atomic(self.saved_path, self.saved)
                 return link, context
+        if hid_access_error:
+            raise hid_access_error
         return None, None
 
     async def run(self):

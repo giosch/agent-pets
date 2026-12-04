@@ -20,7 +20,7 @@ if os.environ.get('AGENT_PETS_CI_NON_TARGET')=='1':
     from unittest.mock import patch
     target_check=pre.supported
     def semantic_supported():
-        with patch.object(pre.platform,'machine',return_value='arm64'):return target_check()
+        with patch.object(platform,'machine',return_value='arm64'):return target_check()
     pre.supported=semantic_supported
 
 

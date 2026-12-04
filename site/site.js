@@ -1,4 +1,4 @@
-import {publishedRelease, setupCommand, control} from './release.mjs';
+import {publishedRelease, setupCommand, control, windowsControl, targets} from './release.mjs';
 
 const element = id => document.getElementById(id);
 const platform = element('platform');
@@ -22,7 +22,9 @@ async function copy(command, fieldId, detailsId, feedbackId) {
 }
 
 function render() {
-  const available = !!release && release.platform === platform.value;
+  const available = !!release && release.platform === targets[platform.value];
+  const requirements = {'macos-arm64':'Apple-silicon macOS 15+', windows:'Windows 11 x64', linux:'Ubuntu Desktop 26.04 LTS x64'};
+  element('requirements').textContent = `Requires ${requirements[platform.value]}, Chrome, uv and Python 3.14. Copy the command and run it in ${platform.value === 'windows' ? 'PowerShell' : 'your terminal'}.`;
   element('install').hidden = !available;
   const legacy = available && release.onboarding !== 'live-pet';
   element('previous-version').hidden = !legacy;
@@ -47,15 +49,30 @@ if (/mac/i.test(detected) && navigator.userAgentData?.getHighEntropyValues) {
     if (architecture === 'arm' && !platform.value) platform.value = 'macos-arm64';
   } catch { /* The platform selector also works without client hints. */ }
 }
-platform.onchange = render;
+async function selectPlatform() {
+  const selected = platform.value;
+  release = null;
+  releaseError = '';
+  render();
+  for (const link of deviceLinks) link.setAttribute('href','device/');
+  if (!targets[selected]) {
+    releaseError = selected ? 'A companion installer for this platform is not available yet.' : '';
+  } else {
+    try {
+      const current = await publishedRelease(targets[selected]);
+      if (platform.value !== selected) return;
+      release = current;
+      for (const link of deviceLinks) link.href = current.web_url;
+    } catch (error) {
+      if (platform.value !== selected) return;
+      releaseError = selected === 'macos-arm64' ? error.message : 'A companion installer for this platform is not available yet.';
+    }
+  }
+  render();
+}
+platform.onchange = selectPlatform;
 element('copy-install').onclick = () => copy(element('command').value,'command','command-details','copy-feedback');
 for (const button of commands) {
-  button.onclick = () => copy(control+' '+button.dataset.command,'controls-command','controls-command-details','controls-feedback');
+  button.onclick = () => copy((platform.value === 'windows' ? windowsControl : control)+' '+button.dataset.command,'controls-command','controls-command-details','controls-feedback');
 }
-try {
-  release = await publishedRelease();
-  for (const link of deviceLinks) link.href = release.web_url;
-} catch (error) {
-  releaseError = error.message;
-}
-render();
+await selectPlatform();

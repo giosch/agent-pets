@@ -94,7 +94,7 @@ def main():
     launcher.add_argument("--background", action="store_true")
     commands.add_parser("stop", help="Stop this user’s live host")
     commands.add_parser("unregister", help="Remove this standalone profile’s hooks")
-    setup = commands.add_parser("setup", help="Install and set up the Mac companion")
+    setup = commands.add_parser("setup", help="Install and set up the on-demand companion")
     setup.add_argument("--no-open", action="store_true")
     setup.add_argument("--sha256", help="Pinned wheel SHA-256 from the install command")
     update = commands.add_parser("update", help="Update the companion from the accepted release channel")
@@ -107,6 +107,9 @@ def main():
     for action,description in companion_actions.items():commands.add_parser(action,help=description)
     demand_worker=commands.add_parser("demand-worker")
     demand_worker.add_argument("--attempt",required=True,type=Path)
+    activation = commands.add_parser("demand-activate")
+    activation.add_argument("generation")
+    activation.add_argument("--recover", action="store_true")
     commands.add_parser("self-test", help="Verify the bundled runtime and artwork")
     web_setup = commands.add_parser("web-setup", help="Serve the bundled USB settings/updater page offline")
     web_setup.add_argument("--port", type=int, default=0)
@@ -140,6 +143,9 @@ def main():
     if args.command=="update":
         from agent_pets_habitat.companion_update import run as update_companion
         update_companion(check_only=args.check)
+    elif args.command=="demand-activate":
+        from agent_pets_habitat.demand import activate_generation
+        activate_generation(directory,args.generation,args.recover)
     elif args.command=="demand-worker":
         from agent_pets_habitat.demand_worker import worker
         worker(directory,args.attempt)

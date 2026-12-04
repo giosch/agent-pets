@@ -148,6 +148,19 @@ def test_promotion_retires_older_preview_feed_but_preserves_its_page(monkeypatch
     assert (tmp_path/'device/releases/0.3.0/index.html').read_text()=='0.3.0'
 
 
+def test_independent_desktop_promotion_requires_exact_wheel(monkeypatch,tmp_path,descriptor):
+    module=site_builder(monkeypatch)
+    monkeypatch.setattr(module,'release_metadata',lambda value:value)
+    monkeypatch.setattr(module,'extract_web',lambda *_:None)
+    descriptor.update(preview=True,preview_platforms=['windows-x64','ubuntu-26.04-x64'])
+    pin={'version':descriptor['version'],'sha256':descriptor['wheel']['sha256']}
+    selected=module.build([descriptor],tmp_path,accepted={'windows-x64':pin})
+    assert set(selected)=={'candidate.json','platforms/windows-x64/release.json','platforms/ubuntu-26.04-x64/candidate.json'}
+    assert json.loads((tmp_path/'platforms/windows-x64/release.json').read_text())['preview'] is False
+    with pytest.raises(ValueError,match='Cannot verify'):
+        module.build([descriptor],tmp_path,accepted={'windows-x64':{**pin,'sha256':'0'*64}})
+
+
 def test_connections_update_check_is_authenticated_and_uses_companion_channel(descriptor,monkeypatch,tmp_path):
     import http.client
     import threading

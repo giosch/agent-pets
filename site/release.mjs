@@ -1,8 +1,10 @@
 export const control = '"$(uv tool dir)/agent-pets-habitat/bin/agent-pets"';
+export const windowsControl = "& (Join-Path (uv tool dir) 'agent-pets-habitat/Scripts/python.exe') -I -m agent_pets_habitat.cli";
+export const targets = {'macos-arm64':'macos-arm64', windows:'windows-x64', linux:'ubuntu-26.04-x64'};
 export function setupCommand(release) {
   const version = release.version;
   if (release.schema !== 1 || !/^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?$/.test(version) ||
-      release.platform !== 'macos-arm64' || release.python !== '3.14' ||
+      !Object.values(targets).includes(release.platform) || release.python !== '3.14' ||
       release.tag !== 'companion-v' + version || !/^[a-f0-9]{40}$/.test(release.source)) throw Error('Invalid companion release');
   const name = `agent_pets_habitat-${version}-py3-none-any.whl`;
   const url = `https://github.com/giosch/agent-pets/releases/download/companion-v${version}/${name}`;
@@ -13,17 +15,24 @@ export function setupCommand(release) {
       firmware.version !== version || firmware.build !== release.source || firmware.board !== 'es3c35p' ||
       firmware.layout !== 'ab4m-v1' || !Number.isInteger(firmware.size) || firmware.size <= 0 || firmware.size > 0x400000 ||
       !/^[a-f0-9]{64}$/.test(firmware.sha256)) throw Error('Release files do not match');
-  return `uv tool install --force --python 3.14 --no-python-downloads 'agent-pets-habitat @ ${url}#sha256=${wheel.sha256}' && ${control} setup --sha256 ${wheel.sha256}`;
+  const install = `uv tool install --force --python 3.14 --no-python-downloads 'agent-pets-habitat @ ${url}#sha256=${wheel.sha256}'`;
+  return release.platform === 'windows-x64'
+    ? `${install}; if ($LASTEXITCODE -eq 0) { ${windowsControl} setup --sha256 ${wheel.sha256} }`
+    : `${install} && ${control} setup --sha256 ${wheel.sha256}`;
 }
-export async function publishedRelease() {
+export async function publishedRelease(platform = 'macos-arm64') {
+  if (!Object.values(targets).includes(platform)) throw Error('Choose a supported platform.');
   const preview = new URLSearchParams(location.search).has('preview');
-  const feeds = preview ? ['/candidate.json', '/release.json'] : ['/release.json', '/candidate.json'];
+  const base = platform === 'macos-arm64' ? '' : '/platforms/' + platform;
+  const feeds = preview ? ['/candidate.json', '/release.json'] :
+    (base ? ['/release.json'] : ['/release.json', '/candidate.json']);
   for (const feed of feeds) {
     try {
-      const response = await fetch(feed, {cache:'no-store'});
+      const response = await fetch(base + feed, {cache:'no-store'});
       if (!response.ok) continue;
       const value = await response.json();
       setupCommand(value);
+      if (value.platform !== platform) continue;
       if (feed === '/release.json' && value.preview) continue;
       return value;
     } catch { /* Try the explicit preview feed if no accepted release exists. */ }

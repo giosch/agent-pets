@@ -22,6 +22,8 @@ Hooks start one companion when needed. It rests after sessions and explicit setu
 
 ## How it fits together
 
+Native Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64 support is in testing. Each platform gets its own preview and acceptance checks for local Codex and Claude Code, USB and Bluetooth. See the [desktop qualification checklist](docs/acceptance.md#windows-and-ubuntu-candidates).
+
 ```text
 Claude Code / Codex hooks
          ↓ normalized observations in a durable local inbox

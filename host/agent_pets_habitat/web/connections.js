@@ -120,7 +120,7 @@ async function refresh() {
   el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
   el("device-find").hidden = ["connected", "web_setup", "pairing"].includes(device.state);
   el("device-find").disabled = !key;
-  el("device-pair").hidden ||= device.transport === "Bluetooth" || device.state === "pairing";
+  el("device-pair").hidden ||= ["Bluetooth", "HID", "GATT"].includes(device.transport) || device.state === "pairing";
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();

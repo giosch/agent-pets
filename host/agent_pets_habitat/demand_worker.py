@@ -17,8 +17,21 @@ def worker(directory,attempt):
     generation=settings.get('generation','')
     if (attempt.parent!=directory or not attempt.name.startswith('attempt.'+generation+'.') or
             settings.get('marker')!=demand.MARKER or not settings.get('enabled') or settings.get('paused')):return
-    signal.signal(signal.SIGALRM,signal.SIG_DFL)
-    signal.setitimer(signal.ITIMER_REAL,20)
+    timer = None
+    def deadline(seconds):
+        nonlocal timer
+        if sys.platform != "win32":
+            signal.setitimer(signal.ITIMER_REAL, seconds)
+        else:
+            if timer:
+                timer.cancel()
+            if seconds:
+                timer = threading.Timer(seconds, os._exit, args=(70,))
+                timer.daemon = True
+                timer.start()
+    if sys.platform != "win32":
+        signal.signal(signal.SIGALRM,signal.SIG_DFL)
+    deadline(20)
     stop=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
@@ -76,7 +89,7 @@ def worker(directory,attempt):
                     demand.atomic(directory/'runtime.json',{'pid':os.getpid(),'python':sys.executable,'epoch':epoch,
                         'generation':generation,'state':'active','ready':True,'awake':awake_time()})
                     replace(Path(str(attempt)+'.ready'),(str(os.getpid())+'\n').encode(),0o600)
-                    signal.setitimer(signal.ITIMER_REAL,0)
+                    deadline(0)
                     idle=None;started=awake_time();healthy=False
                     while not stop.wait(.25):
                         if failures:raise RuntimeError('The inbox consumer stopped') from failures[0]
@@ -111,7 +124,7 @@ def worker(directory,attempt):
                         if not healthy and replayed.is_set() and consumer.is_alive() and now-started>=120:
                             (directory/'starts'/generation).unlink(missing_ok=True);healthy=True
                 finally:
-                    signal.setitimer(signal.ITIMER_REAL,10)
+                    deadline(10)
                     consumer_stop.set()
                     with server.inbox_lock:server.accept_drains=False
                     server.shutdown();control_thread.join(timeout=2);consumer.join(timeout=2)
@@ -121,5 +134,5 @@ def worker(directory,attempt):
                 demand.atomic(directory/'runtime.json',{'pid':None,'epoch':epoch,'generation':generation,
                     'ready':False,'state':'dormant','awake':awake_time()})
     finally:
-        signal.setitimer(signal.ITIMER_REAL,0)
+        deadline(0)
         Path(str(attempt)+'.ready').unlink(missing_ok=True);attempt.unlink(missing_ok=True)

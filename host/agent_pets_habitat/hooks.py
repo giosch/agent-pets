@@ -59,6 +59,8 @@ def _our_hook(handler, source):
             return False
     if not isinstance(args, list) or not isinstance(exe, str) or args[-2:] != ["hook", source]:
         return False
+    if len(args) == 6 and args[0] == "-I" and args[2] == "--state-dir":
+        return Path(exe).name.lower() == "python.exe" and Path(args[1]).name == "agent-pets"
     if len(args) == 5 and isinstance(args[0], str):
         path = Path(args[0])
         return path.parts[-2:] in {("host", "habitat.py"), ("agent_pets_habitat", "cli.py")} and args[1] == "--state-dir"
@@ -67,9 +69,12 @@ def _our_hook(handler, source):
 
 def expected_handler(source, state_dir):
     demand = state_dir / "demand.json"
+    settings = {}
     if demand.is_file():
         settings=json.loads(demand.read_text(encoding="utf-8"))
         launch=[settings["launcher"]]
+        if settings.get("launcher_python"):
+            launch = [settings["launcher_python"], "-I", *launch]
     else:launch=launch_command()
     argv = [*launch, "--state-dir", str(state_dir), "hook", source]
     handler = {"type": "command", "statusMessage": STATUS, "timeout": 3}
@@ -78,7 +83,14 @@ def expected_handler(source, state_dir):
     else:
         handler["command"] = shlex.join(argv)
         if os.name == "nt":
-            handler["commandWindows"] = _windows_command(argv)
+            if (settings.get("launcher_python") and
+                    re.fullmatch(r"[A-Za-z]:[\w.\\/-]+", argv[0]) and
+                    all(re.fullmatch(r"[\w .:\\/-]+", arg) for arg in argv[1:])):
+                # This form is literal in both cmd and PowerShell. A cold hook
+                # avoids starting a second PowerShell just to quote its args.
+                handler["commandWindows"] = " ".join([argv[0], *('"' + arg + '"' for arg in argv[1:])])
+            else:
+                handler["commandWindows"] = _windows_command(argv)
     return handler
 
 

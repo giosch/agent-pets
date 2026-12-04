@@ -29,7 +29,11 @@ def control_command(settings):
     if not path:
         return None
     if os.name == "nt":
-        return "& '" + path.replace("'", "''") + "'"
+        def quote(value):
+            return "'" + value.replace("'", "''") + "'"
+        if settings.get("launcher_python"):
+            return "& " + quote(settings["launcher_python"]) + " -I " + quote(path)
+        return "& " + quote(path)
     return shlex.quote(path)
 
 

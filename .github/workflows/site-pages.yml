@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ['site/**', 'tools/build_site.py', 'host/agent_pets_habitat/companion_release.py', '.github/workflows/site-pages.yml']
+    paths: ['site/**', 'tools/build_site.py', 'tools/accepted_desktops.json', 'host/agent_pets_habitat/companion_release.py', '.github/workflows/site-pages.yml']
 permissions:
   contents: read
 concurrency:

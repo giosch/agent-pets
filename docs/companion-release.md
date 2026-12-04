@@ -4,6 +4,10 @@ Recipients start at [pets.giosch.com](https://pets.giosch.com/) in Chrome. The p
 
 ## Maintenance
 
+Windows 11 x64 and Ubuntu Desktop 26.04 x64 have separate candidate feeds under `/platforms/windows-x64/` and `/platforms/ubuntu-26.04-x64/`. The preview page offers the platform's PowerShell or POSIX command when a candidate has been published. Both require uv and Python 3.14. A normal installation checks only its own accepted feed. Existing Mac clients continue to read the original endpoints.
+
+After physical acceptance, add the platform's exact stable version and wheel SHA-256 to `tools/accepted_desktops.json` using the keys `version` and `sha256`. Pages verifies the published wheel and writes that platform's release feed. An unmatched pin fails the build. Promotion reuses the tested bytes.
+
 `agent-pets setup` provisions a persistent, versioned environment. Connections configures either agent and guides explicit wireless consent/native pairing. `settings` opens Connections, `status` is read-only, `pause` prevents activation, `resume` enables it, `retry` repairs activation, `rollback` restores the previous installed runtime, and `uninstall` removes the companion/hooks while retaining preferences/bonds. Hook repair stays in Connections. `web-setup` serves the identical bundled updater offline for fifteen minutes.
 
 `update --check` reads the accepted feed without installing or waking the worker. `update` pins one selected wheel URL/hash through the full upgrade; no automatic downgrade or preview update is offered. Offline/feed failure leaves the installed runtime unchanged. Settings/update buttons copy explicit Terminal commands. New environments are self-tested before quiescing activation and switching the stable pointer. Failure or interrupted maintenance restores the previous pointer, launchers and owned hook groups. Paused state is retained.

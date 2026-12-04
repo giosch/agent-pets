@@ -13,7 +13,10 @@ def awake_time():
     if sys.platform=="darwin":
         # Cross-process, sleep-excluding uptime. Never substitute wall/continuous time.
         return time.clock_gettime_ns(time.CLOCK_UPTIME_RAW)/1_000_000_000
-    return time.monotonic()  # Portable deterministic tests; gift runtime is macOS-only.
+    if sys.platform=="win32":
+        from .native_host import awake_windows
+        return awake_windows()
+    return time.monotonic()  # Linux CLOCK_MONOTONIC excludes suspended time.
 
 
 def owner_evidence(pid,start):

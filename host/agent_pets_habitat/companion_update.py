@@ -23,6 +23,8 @@ def run(*, check_only=False):
     requirement = 'agent-pets-habitat @ ' + release['wheel']['url'] + '#sha256=' + release['wheel']['sha256']
     subprocess.run([uv,'tool','install','--force','--python','3.14','--no-python-downloads',requirement],check=True)
     tool_dir = subprocess.run([uv,'tool','dir'],check=True,capture_output=True,text=True).stdout.strip()
-    launcher = Path(tool_dir)/'agent-pets-habitat/bin/agent-pets'
-    subprocess.run([str(launcher),'setup','--sha256',release['wheel']['sha256']],check=True)
+    tool = Path(tool_dir)/'agent-pets-habitat'
+    launch = ([str(tool/'Scripts/python.exe'),'-I','-m','agent_pets_habitat.cli']
+              if release['platform']=='windows-x64' else [str(tool/'bin/agent-pets')])
+    subprocess.run([*launch,'setup','--sha256',release['wheel']['sha256']],check=True)
     return result

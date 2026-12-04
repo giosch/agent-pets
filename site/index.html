@@ -8,7 +8,7 @@
 <section id="setup"><h2>Connect your first chat</h2><p>Plug the habitat into your computer with a USB data cable.</p>
 <label for="platform">Your platform</label> <select id="platform"><option value="">Choose your platform</option><option value="macos-arm64">macOS · Apple silicon</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="other">Other</option></select>
 <p id="release" role="status">Checking available releases…</p>
-<div id="install" hidden><p>Requires macOS 15 or newer, Apple silicon, Chrome, uv and Python 3.14. Copy the command and run it in your terminal. Connections opens when setup is ready.</p>
+<div id="install" hidden><p id="requirements"></p>
 <button id="copy-install" disabled>Copy setup command</button><p id="copy-feedback" role="status"></p><details id="command-details"><summary>See the command</summary><p>This installs the version shown above and verifies the package checksum.</p><textarea id="command" readonly spellcheck="false" aria-label="Setup command"></textarea></details>
 <p id="previous-version" hidden>With this release, open <a href="device/">display settings</a> in Chrome, connect over USB and choose Done. Return to Connections to connect an agent, review its hooks and send a prompt.</p>
 <ol id="journey-steps"><li>In Connections, choose Codex or Claude Code. Review the hooks in your agent if asked.</li><li>On your pet, tap <strong>Use this pet</strong> (or <strong>Done</strong> on earlier displays). Leave USB connected.</li><li>Send a prompt in a new local chat. Tap the pet when it reacts to see which chat it belongs to.</li></ol></div></section>

@@ -10,9 +10,9 @@ import subprocess
 import sys
 import time
 import uuid
-from contextlib import contextmanager
 
 from . import demand,runtime as pre
+from .native_host import file_lock, venv_python
 from .storage import atomic as replace
 from .companion_release import VERSION
 
@@ -22,17 +22,16 @@ ROOT_MARKER='Agent Pets Python gift installation v1'
 def profile():return Path.home()/'.agent-pets/gift'
 
 
-def install_root():return Path.home()/'Library/Application Support/AgentPetsGift'
+def install_root():
+    if os.name == 'nt':
+        return Path(os.environ['LOCALAPPDATA'])/'AgentPetsGift'
+    if sys.platform == 'linux':
+        return Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))/'AgentPetsGift'
+    return Path.home()/'Library/Application Support/AgentPetsGift'
 
 
-@contextmanager
 def maintenance_lock(directory):
-    import fcntl
-    directory.mkdir(parents=True,exist_ok=True,mode=0o700)
-    with (directory/'installation.lock').open('a+b') as handle:
-        fcntl.flock(handle,fcntl.LOCK_EX)
-        try:yield
-        finally:fcntl.flock(handle,fcntl.LOCK_UN)
+    return file_lock(directory/'installation.lock')
 
 
 def quiesce(directory,settings):
@@ -44,17 +43,21 @@ def quiesce(directory,settings):
     control(directory,'stop')
     demand.bootout(settings,timeout=10)
     # bootout targets only our registered job; verify its state writer is released.
-    import fcntl
-    until=time.monotonic()+10
-    while True:
-        with (directory/'host.lock').open('a+b') as handle:
-            try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB);return
-            except BlockingIOError:pass
-        if time.monotonic()>until:raise RuntimeError('The old companion is still stopping')
-        time.sleep(.1)
+    demand.wait_for_lock(directory/'host.lock',10)
 
 
 def install_scripts(root):
+    if sys.platform != 'darwin':
+        source = Path(__file__).with_name('native_runner.py').read_bytes()
+        replace(root/'demand-runner',source,0o700)
+        if os.name == 'nt':
+            replace(root/'agent-pets',source,0o700)
+        else:
+            # Use the journalled startup path for the stdlib-only dispatcher.
+            launcher = '#!/bin/sh\nexec ' + shlex.quote(sys._base_executable) + ' -I ' + shlex.quote(str(root/'demand-startup')) + ' "$@"\n'
+            replace(root/'demand-startup',source,0o700)
+            replace(root/'agent-pets',launcher.encode(),0o700)
+        return
     for source,target in (('demand_runner.sh','demand-runner'),('demand_startup.sh','demand-startup')):
         replace(root/target,Path(__file__).with_name(source).read_bytes(),0o700)
     launcher=("#!/bin/sh\nset -eu\nroot="+shlex.quote(str(root))+"\n"+
@@ -71,9 +74,14 @@ def verified_worker(directory,settings,timeout=20):
         info=control(directory,'ping')
         runtime=demand.read(directory/'runtime.json',{})
         if info and runtime.get('pid')==info['pid'] and runtime.get('generation')==settings['generation']:
-            job=subprocess.run(['/bin/launchctl','print',f'gui/{os.getuid()}/{demand.LABEL}'],
+            if settings.get('backend'):
+                expected = venv_python(Path(settings['runner']).parent/'releases'/settings['version'])
+                if Path(runtime.get('python','')) == expected and runtime.get('ready'):
+                    return info
+            elif sys.platform == 'darwin':
+                job=subprocess.run(['/bin/launchctl','print',f'gui/{os.getuid()}/{demand.LABEL}'],
                                capture_output=True,text=True,timeout=2)
-            if job.returncode==0 and re.search(r'(?m)^\s*pid = '+str(info['pid'])+r'\s*$',job.stdout):return info
+                if job.returncode==0 and re.search(r'(?m)^\s*pid = '+str(info['pid'])+r'\s*$',job.stdout):return info
         time.sleep(.2)
     raise RuntimeError('The installed companion did not become ready; queued events are retained')
 
@@ -138,7 +146,15 @@ def _setup(expected_hash=None,*,no_open=False):
                 settings['first_use_since'] = time.time()
         if 'first_use_since' not in settings:
             settings['hold_kind'] = 'settings'
-        replace(Path(settings['plist']),plistlib.dumps(demand.job(directory,root,generation)),0o600)
+        if sys.platform == 'darwin':
+            replace(Path(settings['plist']),plistlib.dumps(demand.job(directory,root,generation)),0o600)
+        else:
+            settings.pop('plist')
+            settings['backend'] = 'windows' if os.name == 'nt' else 'systemd'
+            base = Path(sys._base_executable)
+            settings['job_python'] = str(base.with_name('pythonw.exe') if os.name == 'nt' else base)
+            if os.name == 'nt':
+                settings['launcher_python'] = str(base)
         with demand.gate(directory):
             latest=demand.config(directory)
             if installed:settings['paused']=latest.get('paused',settings['paused'])
@@ -157,8 +173,7 @@ def _setup(expected_hash=None,*,no_open=False):
         if not settings['paused'] and not demand.activate(directory,settings,blocking=True):raise RuntimeError('Could not register the installed companion')
         info=verified_worker(directory,settings) if not settings['paused'] else None
         if not no_open and info:
-            subprocess.run(['/usr/bin/open','-b','com.google.Chrome',
-                f"http://127.0.0.1:{info['port']}/connections#manage={info['management']}"],check=True)
+            pre.open_connections(f"http://127.0.0.1:{info['port']}/connections#manage={info['management']}")
         print('Agent Pets is ready. Hooks start the companion when needed; nothing starts at login.')
         print('Connect your agents in Connections. Display settings and updates use Chrome and USB.')
         (directory/'transaction.json').unlink()
@@ -184,7 +199,7 @@ def _command(action):
         version=settings.get('previous_version')
         if not version or version==settings.get('version') or not re.fullmatch(VERSION,version):
             raise RuntimeError('No previous on-demand release is available')
-        root=install_root();python=root/'releases'/version/'venv/bin/python'
+        root=install_root();python=venv_python(root/'releases'/version)
         if not (root/'releases'/version/'verified.json').is_file():raise RuntimeError('The previous runtime is incomplete')
         subprocess.run([str(python),'-m','agent_pets_habitat.cli','self-test'],check=True)
         from .install_transaction import begin,recover

@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'host'))
-from agent_pets_habitat.companion_release import validate,version_key
+from agent_pets_habitat.companion_release import TARGETS,validate,version_key
 
 
 def get(url,limit,*,api=False):
@@ -71,7 +71,9 @@ def extract_web(release,value,out):
         path.write_bytes(content)
 
 
-def build(releases,out):
+def build(releases,out,accepted=None):
+    if accepted is None:
+        accepted=json.loads((ROOT/'tools/accepted_desktops.json').read_text())
     out.mkdir(parents=True,exist_ok=True)
     shutil.copytree(ROOT/'site',out,dirs_exist_ok=True)
     # /device/ resolves the accepted version; versioned releases carry the actual
@@ -87,13 +89,31 @@ def build(releases,out):
         key='candidate.json' if value['preview'] else 'release.json'
         if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
             selected[key]=(release,value)
-    if ('release.json' in selected and 'candidate.json' in selected and
-            version_key(selected['candidate.json'][1]['version']) <= version_key(selected['release.json'][1]['version'])):
-        selected.pop('candidate.json')
-    for key in ('release.json','candidate.json'):
+        for platform in value.get('preview_platforms',[]):
+            if platform not in (TARGETS['win32'],TARGETS['linux']):
+                raise ValueError('Unknown desktop release target')
+            pinned = accepted.get(platform)
+            stable = pinned == {'version':value['version'],'sha256':value['wheel']['sha256']}
+            if stable and version_key(value['version'])[3] != 3:
+                raise ValueError('A prerelease version cannot enter an accepted channel')
+            feed = 'release.json' if stable else 'candidate.json'
+            target_key = f'platforms/{platform}/{feed}'
+            if target_key not in selected or version_key(value['version']) > version_key(selected[target_key][1]['version']):
+                selected[target_key] = release, {**value,'platform':platform,'preview':not stable}
+    for platform in accepted:
+        if f'platforms/{platform}/release.json' not in selected:
+            raise ValueError(f'Cannot verify the accepted wheel for {platform}')
+    keys=[]
+    for prefix in ('',f"platforms/{TARGETS['win32']}/",f"platforms/{TARGETS['linux']}/"):
+        stable, preview = prefix+'release.json', prefix+'candidate.json'
+        if stable in selected and preview in selected and version_key(selected[preview][1]['version']) <= version_key(selected[stable][1]['version']):
+            selected.pop(preview)
+        keys.extend((stable,preview))
+    for key in keys:
         if key not in selected:
             (out/key).unlink(missing_ok=True);continue
         release,value=selected[key]
+        (out/key).parent.mkdir(parents=True,exist_ok=True)
         (out/key).write_text(json.dumps(value,indent=2)+'\n')
     return {key:value['version'] for key,(_,value) in selected.items()}
 

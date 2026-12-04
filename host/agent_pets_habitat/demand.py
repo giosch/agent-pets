@@ -1,5 +1,4 @@
 """Gift-only durable wake arbitration. No process or device polling while dormant."""
-from contextlib import contextmanager
 import ctypes
 import json
 import os
@@ -12,6 +11,7 @@ import time
 import uuid
 
 from .lifetimes import awake_time,SUBSTANTIVE
+from .native_host import desktop_epoch, file_lock
 
 LABEL='io.agentpets.gift'
 MARKER='Agent Pets demand v1'
@@ -28,18 +28,13 @@ def atomic(path,value):
     replace(path,(json.dumps(value,indent=2)+'\n').encode(),0o600)
 
 
-@contextmanager
 def gate(directory):
-    import fcntl
-    directory.mkdir(parents=True,exist_ok=True,mode=0o700)
-    with (directory/'demand.lock').open('a+b') as handle:
-        fcntl.flock(handle,fcntl.LOCK_EX)
-        try:yield
-        finally:fcntl.flock(handle,fcntl.LOCK_UN)
+    return file_lock(directory / 'demand.lock')
 
 
 def login_epoch(require_graphics=False):
-    if sys.platform!='darwin':raise RuntimeError('Demand activation requires macOS')
+    if sys.platform!='darwin':
+        return desktop_epoch()
     security=ctypes.CDLL('/System/Library/Frameworks/Security.framework/Security')
     call=security.SessionGetInfo
     call.argtypes=(ctypes.c_uint32,ctypes.POINTER(ctypes.c_uint32),ctypes.POINTER(ctypes.c_uint32))
@@ -85,6 +80,10 @@ def job(directory,root,generation):
 
 
 def register(directory,settings):
+    if settings.get('backend'):
+        from .native_jobs import activate as native_activate
+        native_activate(settings)
+        return
     domain=f'gui/{os.getuid()}'
     target=domain+'/'+LABEL
     # Idempotent under simultaneous first hooks; launchd owns job serialization.
@@ -95,13 +94,8 @@ def register(directory,settings):
             raise RuntimeError('macOS could not register Agent Pets; queued events are retained')
 
 
-@contextmanager
 def activation_gate(directory,blocking=True):
-    import fcntl
-    with (directory/'activation.lock').open('a+b') as handle:
-        fcntl.flock(handle,fcntl.LOCK_EX|(0 if blocking else fcntl.LOCK_NB))
-        try:yield
-        finally:fcntl.flock(handle,fcntl.LOCK_UN)
+    return file_lock(directory / 'activation.lock', blocking)
 
 
 def activate(directory,settings,*,blocking=False):
@@ -127,6 +121,12 @@ def activate(directory,settings,*,blocking=False):
         return True
     except (OSError,RuntimeError,subprocess.SubprocessError) as error:
         atomic(directory/'activation-error.json',{'message':str(error),'time':time.time()})
+        if settings.get('backend') and not isinstance(error, BlockingIOError):
+            with gate(directory):
+                latest=config(directory)
+                if latest.get('generation')==settings['generation']:
+                    latest.update(registered_epoch=None,register_until=0)
+                    atomic(directory/'demand.json',latest)
         return False
 
 
@@ -140,28 +140,63 @@ def enqueue_signal(directory,signal):
         if settings.get('marker')!=MARKER or not settings.get('enabled') or settings.get('paused'):return False
         # A tripped generation stays unwatched; payloads are still durably retained.
         tripped=directory/'tripped'/settings['generation']
+        cold = settings.get('backend') == 'windows' and not marker(directory,settings).exists()
         if not tripped.exists() and settings.get('activation')=='ready':create_demand(directory,settings)
         enqueue(directory,signal,{'awake':stamp,'epoch':epoch})
         settings['revision']=settings.get('revision',0)+1
         atomic(directory/'demand.json',settings)
-        run=(settings.get('activation')=='ready' and not tripped.exists() and
-             (epoch!=settings.get('register_epoch') or stamp>=settings.get('register_until',0)) and
-             (epoch!=settings.get('registered_epoch') or stamp-settings.get('registered_awake',0)>=60))
+        run=(settings.get('activation')=='ready' and not tripped.exists() and epoch is not None and
+             (cold or ((epoch!=settings.get('register_epoch') or stamp>=settings.get('register_until',0)) and
+             (epoch!=settings.get('registered_epoch') or stamp-settings.get('registered_awake',0)>=60))))
         if run:
             settings['register_until']=stamp+2
             settings['register_epoch']=epoch
             atomic(directory/'demand.json',settings)
     if not run and settings.get('activation') in {'repair','registering'} and signal.kind in SUBSTANTIVE:
+        if settings.get('backend'):
+            start_activation(directory, settings, recover=True)
+            return True
         try:settings=rotate(directory,settings['generation'],nonblocking=True);run=bool(settings)
         except (OSError,RuntimeError,subprocess.SubprocessError):pass
     elif not run and settings.get('activation')=='ready' and tripped.exists() and signal.kind in SUBSTANTIVE:
         try:trip_time=float(tripped.read_text().strip())
         except (OSError,ValueError):trip_time=tripped.stat().st_mtime
         if time.time()-trip_time>=300:
+            if settings.get('backend'):
+                start_activation(directory, settings, recover=True)
+                return True
             try:settings=rotate(directory,settings['generation'],nonblocking=True);run=bool(settings)
             except (OSError,RuntimeError,subprocess.SubprocessError):pass
-    if run:activate(directory,{**settings,'registration_epoch':epoch})
+    if run:
+        if settings.get('backend') == 'systemd':
+            start_activation(directory, settings)
+        else:
+            activate(directory,{**settings,'registration_epoch':epoch})
     return True
+
+
+def start_activation(directory, settings, *, recover=False):
+    """Keep unit reloads and generation repair outside the agent's hook timeout."""
+    from .native_host import venv_python
+    python = venv_python(Path(settings['runner']).parent/'releases'/settings['version'])
+    cmd = [python,'-I','-m','agent_pets_habitat.cli','--state-dir',directory,
+           'demand-activate',settings['generation']]
+    if recover:
+        cmd.append('--recover')
+    with (directory/'host.log').open('ab') as log:
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                         start_new_session=os.name!='nt', creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+
+
+def activate_generation(directory, generation, recover):
+    settings=config(directory)
+    if settings.get('generation')!=generation or not settings.get('backend'):
+        return
+    if recover:
+        settings=rotate(directory,generation)
+    epoch=login_epoch(require_graphics=True)
+    if settings and epoch:
+        activate(directory,{**settings,'registration_epoch':epoch},blocking=True)
 
 
 def final_check(directory,revision,has_sessions,*,generation,now=None):
@@ -199,6 +234,13 @@ def bootout(settings,timeout=2):
 
 
 def _bootout(settings,timeout=2):
+    if settings.get('backend'):
+        from .native_jobs import activate as native_activate
+        native_activate(settings, remove=True)
+        directory = Path(settings['directory'])
+        wait_for_lock(directory/('runner.'+settings['generation']+'.lock'), timeout)
+        wait_for_lock(directory/'host.lock', timeout)
+        return
     target=f'gui/{os.getuid()}/{LABEL}'
     until=time.monotonic()+timeout
     current=subprocess.run(['/bin/launchctl','print',target],capture_output=True,text=True,timeout=timeout)
@@ -219,6 +261,18 @@ def _bootout(settings,timeout=2):
                     return
                 except BlockingIOError:pass
         time.sleep(min(.05,remaining))
+
+
+def wait_for_lock(path, timeout):
+    until=time.monotonic()+timeout
+    while True:
+        try:
+            with file_lock(path, blocking=False):
+                return
+        except BlockingIOError:
+            if time.monotonic() >= until:
+                raise TimeoutError('The previous companion is still stopping')
+            time.sleep(.05)
 
 
 def rotate(directory,expected_generation,*,allow_paused=False,nonblocking=False):
@@ -255,8 +309,9 @@ def _rotate(directory,expected_generation,*,allow_paused=False,timeout=2):
                 not settings.get('enabled') or settings.get('paused') and not allow_paused):return None
         settings.update(generation=uuid.uuid4().hex,activation='ready',paused=False,enabled=True)
         root=Path(settings['launcher']).parent
-        settings['plist']=str(root/('activation.'+settings['generation']+'.plist'))
-        replace(Path(settings['plist']),plistlib.dumps(job(directory,root,settings['generation'])),0o600)
+        if not settings.get('backend'):
+            settings['plist']=str(root/('activation.'+settings['generation']+'.plist'))
+            replace(Path(settings['plist']),plistlib.dumps(job(directory,root,settings['generation'])),0o600)
         # Fence any old worker/runner before publishing a successor's demand.
         atomic(directory/'demand.json',settings)
         create_demand(directory,settings)

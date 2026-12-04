@@ -25,6 +25,7 @@ const server=http.createServer(async(req,res)=>{
   function json(value,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));}
   if(url.pathname==='/release.json')return json({},404);
   if(url.pathname==='/candidate.json')return json({...descriptor,preview:true,onboarding:'live-pet'});
+  if(url.pathname==='/platforms/windows-x64/candidate.json')return json({...descriptor,platform:'windows-x64',preview:true,onboarding:'live-pet'});
   if(url.pathname==='/v1/connections')return json(connections);
   if(url.pathname==='/manage'){
     let raw='';for await(const data of req)raw+=data;
@@ -105,6 +106,10 @@ async function main(){
     await plain.getByRole('button',{name:'Copy setup command'}).click();
     await plain.getByText('Command selected. Copy it and run it in your terminal.').waitFor();
     assert.equal(await plain.locator('#command').inputValue(),update.command);
+    await plain.goto(url+'/?preview=1');
+    await plain.selectOption('#platform','windows');
+    await plain.getByRole('button',{name:'Copy setup command'}).click();
+    assert.match(await plain.locator('#command').inputValue(),/Scripts\/python\.exe.*setup --sha256/);
     console.log('Website desktop/mobile, pinned clipboard/fallback, authenticated Connections update and offline recovery passed.');
     await fallback.close();
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

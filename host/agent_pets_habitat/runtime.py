@@ -4,12 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import platform
 import re
 import shutil
 import subprocess
 import sys
 import time
+import webbrowser
+from . import native_host
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
@@ -28,10 +29,7 @@ def atomic(path, value):
     replace(path, (json.dumps(value, indent=2) + "\n").encode(), 0o600)
 
 def supported():
-    if sys.platform != "darwin" or platform.machine() != "arm64":
-        raise RuntimeError("The companion requires an Apple-silicon Mac")
-    if int(platform.mac_ver()[0].split(".")[0]) < 15:
-        raise RuntimeError("The companion requires macOS 15 or newer")
+    native_host.target()
     if sys.version_info[:2] != (3, 14):
         raise RuntimeError("Install the companion with uv tool install --python 3.14")
     uv = shutil.which("uv")
@@ -79,7 +77,7 @@ def provision(root, uv, expected_hash=None, *, owner_marker=MARKER):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     atomic(marker, {"marker": owner_marker})
     release = root / "releases" / version
-    python = release / "venv/bin/python"
+    python = native_host.venv_python(release)
     accepted = {"version": version, "sha256": digest, "source": wheel.split("#", 1)[0]}
     if read(release / "verified.json") != accepted:
         if release.exists():
@@ -97,7 +95,9 @@ def provision(root, uv, expected_hash=None, *, owner_marker=MARKER):
                             "--constraint", str(Path(__file__).with_name("runtime-constraints.txt")),
                             "agent-pets-habitat[usb,bluetooth] @ " + wheel], check=True)
             subprocess.run([str(python), "-m", "agent_pets_habitat.cli", "self-test"], check=True)
-            subprocess.run([str(python), "-c", "import serial, bleak, hid; import bleak.backends.corebluetooth.client"], check=True)
+            backend = {"darwin":"corebluetooth", "win32":"winrt", "linux":"bluezdbus"}[sys.platform]
+            subprocess.run([str(python), "-c", "import serial; from agent_pets_habitat.hid_display import load_hid; "
+                            f"load_hid(); import bleak.backends.{backend}.client"], check=True)
             atomic(release / "verified.json", accepted)
             (release/'provisioning.json').unlink(missing_ok=True)
         except BaseException:
@@ -115,11 +115,18 @@ def open_page(directory):
         info = control(directory, "ping")
         if info:
             url = f"http://127.0.0.1:{info['port']}/connections#manage={info['management']}"
-            subprocess.run(["/usr/bin/open", "-b", "com.google.Chrome", url], check=True)
+            open_connections(url)
             return info
         time.sleep(.2)
     error = read(directory / "activation-error.json", {})
     raise RuntimeError(error.get("message", f"Companion did not start; see {directory / 'host.log'}"))
+
+
+def open_connections(url):
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/open", "-b", "com.google.Chrome", url], check=True)
+    elif not webbrowser.open(url):
+        raise RuntimeError("Open Connections from a graphical desktop session")
 
 def restore_hook_paths(config):
     paths = config.get("hook_paths", {})

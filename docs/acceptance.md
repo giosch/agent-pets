@@ -18,6 +18,18 @@ The exact 0.3.1 artifacts were promoted to the accepted release on 2026-12-04. T
 
 ## Release checklist
 
+### Windows and Ubuntu candidates
+
+Use the exact wheel in a regular interactive Windows 11 x64 or Ubuntu Desktop 26.04 x64 login. The automated installed-wheel smoke exercises disposable agent configuration, native activation, idle exit, cold hook replay, pause/resume and uninstall. Run `host/tests/native/smoke_desktop_demand.py WHEEL` with the Python 3.14 interpreter of a tool environment installed from that same wheel. Allow at least one full idle grace period.
+
+1. Connect the USB pet and select Codex in Connections. Review the hook in Codex. Close the setup windows, let the companion rest, and send a prompt in a new local chat. Confirm that the pet acknowledges the scene and tap it to verify the chat. Repeat with Claude Code, recording the exact CLI, desktop or editor client used.
+2. Select Go wireless and complete native pairing. Check USB → Bluetooth → USB, battery operation, suspend/resume and the first hook after a fresh login. On Ubuntu, verify normal-user access to the serial device and Bluetooth HID or GATT. The packaged `70-agent-pets-hid.rules` grants the active seat access specifically to the pet's Bluetooth HID interface.
+3. Enter Web setup, use the bundled offline updater, and return to the same enrolled unit. Exercise interrupted upgrade, rollback, retained pause, idle exit and uninstall with a delayed hook.
+
+Record each platform separately, including OS, wheel SHA-256, agent versions, observed transport and physical results. Keep it on its preview channel until its checklist passes.
+
+### Existing Mac and release checks
+
 - Verify dependency closure, wheel/sdist installs, both real installed hook command forms and packaged artwork/offline assets. Preserve unrelated hook groups.
 - Exercise upgrade from the current preview, interrupted setup, retained pause, rollback, recovery journal and uninstall/delayed-hook gates. Confirm no companion process at rest and first-hook launch after logout/login, sleep/wake and parking budgets.
 - Audit all 35 Monke poses without rewriting reviewed bytes; regenerate the pack and temporary device artwork in isolation and confirm Monke is present.

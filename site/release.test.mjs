@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setupCommand, publishedRelease, control} from './release.mjs';
 const fixture=()=>JSON.parse(readFileSync(new URL('../host/tests/fixtures/companion-release.json',import.meta.url)));
+test('Windows setup uses PowerShell and the selected desktop has its own channel', async()=>{
+  const release={...fixture(),platform:'windows-x64'};
+  const command=setupCommand(release);
+  assert.ok(command.includes("Scripts/python.exe") && command.includes('if ($LASTEXITCODE -eq 0)'));
+  globalThis.location={search:''};
+  const urls=[];
+  globalThis.fetch=async url=>{urls.push(url);return {ok:true,json:async()=>release};};
+  assert.equal((await publishedRelease('windows-x64')).platform,'windows-x64');
+  assert.deepEqual(urls,['/platforms/windows-x64/release.json']);
+  await assert.rejects(publishedRelease('ubuntu-26.04-x64'));
+});
 test('setup command pins the matching wheel and invokes ordinary setup',()=>{
   const release=fixture(),command=setupCommand(release);
   assert.ok(command.includes("'agent-pets-habitat @ "+release.wheel.url+'#sha256='+release.wheel.sha256+"'"));

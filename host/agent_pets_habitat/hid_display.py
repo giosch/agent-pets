@@ -2,6 +2,7 @@
 import struct
 import json
 import importlib
+import os
 import sys
 import time
 import asyncio
@@ -149,6 +150,8 @@ class HidDisplay:
         if unit is None and len(matches) > 1:
             raise ValueError("Multiple HID Agent Pets; select one with --serial")
         for info in matches:
+            if sys.platform == "linux" and os.path.exists(info["path"]) and not os.access(info["path"], os.R_OK | os.W_OK):
+                raise PermissionError(f"Bluetooth HID access denied for {os.fsdecode(info['path'])}. Check the pet's 70-agent-pets-hid.rules active-seat permission.")
             device = hid.device()
             try:
                 device.open_path(info["path"])

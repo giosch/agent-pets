@@ -1,8 +1,19 @@
-# Resolved for CPython 3.14, Apple silicon, binary wheels only.
+# CPython 3.14, binary-only native dependency closures.
 bleak==3.1.0
 hidapi==0.15.0
-pyobjc-core==13.1
-pyobjc-framework-Cocoa==13.1
-pyobjc-framework-CoreBluetooth==13.1
-pyobjc-framework-libdispatch==13.1
+pyobjc-core==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Cocoa==13.1 ; sys_platform == "darwin"
+pyobjc-framework-CoreBluetooth==13.1 ; sys_platform == "darwin"
+pyobjc-framework-libdispatch==13.1 ; sys_platform == "darwin"
 pyserial==3.5
+dbus-fast==5.2.0 ; sys_platform == "linux"
+typing-extensions==4.16.0 ; sys_platform == "win32"
+winrt-runtime==4.2.1 ; sys_platform == "win32"
+winrt-windows-devices-bluetooth==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-devices-bluetooth-advertisement==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-devices-bluetooth-genericattributeprofile==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-devices-enumeration==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-devices-radios==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-foundation==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-foundation-collections==4!10.0.28000.2957 ; sys_platform == "win32"
+winrt-windows-storage-streams==4!10.0.28000.2957 ; sys_platform == "win32"

@@ -2,14 +2,37 @@
 import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import threading
 from urllib.parse import unquote, urlsplit
-import webbrowser
 
 ASSETS=Path(__file__).with_name("web_setup_assets")
+
+
+def open_web_setup(address):
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/open", "-a", "Google Chrome", address], check=True)
+        return
+    chrome = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
+    if os.name == "nt":
+        import winreg
+        key = r"Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(hive, key) as handle:
+                    chrome = winreg.QueryValue(handle, None)
+            except OSError:
+                continue
+            if Path(chrome).is_file():
+                break
+    if chrome and Path(chrome).is_file():
+        subprocess.Popen([chrome, address])
+    else:
+        print(f"Open {address} in Chrome to use Web Serial.", flush=True)
 
 
 def verify_bundle(root=ASSETS):
@@ -59,10 +82,7 @@ def serve(port=0, minutes=15):
         timer.start()
         print(f"Bundled Web setup ({bundle['build']}): {address}",flush=True)
         print(f"This static server stops after {minutes} minutes; Ctrl-C stops it sooner.",flush=True)
-        if sys.platform=="darwin":
-            subprocess.run(["/usr/bin/open","-a","Google Chrome",address],check=True)
-        else:
-            webbrowser.open(address)
+        open_web_setup(address)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

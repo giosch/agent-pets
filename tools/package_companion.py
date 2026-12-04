@@ -43,6 +43,7 @@ def finish(firmware, folder):
             assert archive.read('agent_pets_habitat/firmware/'+name) == (firmware/name).read_bytes()
     value = validate({'schema':1,'version':version,'tag':'companion-v'+version,
         'source':meta['build'],'platform':'macos-arm64','python':'3.14','onboarding':'live-pet',
+        'preview_platforms':['windows-x64','ubuntu-26.04-x64'],
         'wheel':{'file':wheel.name,'url':f'https://github.com/giosch/agent-pets/releases/download/companion-v{version}/{wheel.name}',
                  'size':wheel.stat().st_size,'sha256':hashlib.sha256(wheel.read_bytes()).hexdigest()},
         'firmware':meta,'web_url':f'https://pets.giosch.com/device/releases/{version}/'})

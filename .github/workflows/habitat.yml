@@ -17,6 +17,27 @@ on:
 permissions:
   contents: read
 jobs:
+  desktop-wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v6
+      - name: Install and verify the desktop binary dependencies
+        shell: bash
+        run: |
+          python -m pip install build hatchling
+          python -m build --wheel --no-isolation
+          python -m pip install --only-binary=:all: -c host/agent_pets_habitat/runtime-constraints.txt dist/*.whl bleak hidapi pyserial
+          python -I -m agent_pets_habitat.cli self-test
+          python -I -c "import sys,serial; from importlib import import_module; from agent_pets_habitat.hid_display import load_hid; load_hid(); import_module('bleak.backends.'+('winrt' if sys.platform=='win32' else 'bluezdbus')+'.client')"
   habitat:
     strategy:
       fail-fast: false

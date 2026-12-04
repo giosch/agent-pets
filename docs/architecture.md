@@ -36,4 +36,8 @@ Existing foreground browser acceptance navigates explicitly to the new URL after
 
 ## Platform and client coverage
 
-The portable foreground model/browser and hooks run on Windows, macOS and Linux. The on-demand installed lifecycle is Mac-specific. Device USB/HID/GATT have platform adapters, but CI protocol checks do not substitute for each physical host's permissions and transport acceptance. Both agents' local CLI and desktop/editor clients are in scope; client-specific real-event coverage remains in the acceptance checklist. Remote/cloud agent integration is out of scope.
+The installed companion has candidate backends for native Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64. Both share the Mac worker, SQLite inbox, parking rules and maintenance journal. Windows uses a per-user, triggerless Task Scheduler task running with the interactive token. A wake arriving during exit can queue a successor. Ubuntu arms a systemd user path unit on the first demand of the graphical login. Both the path and service stop with the graphical session.
+
+The runner supervises the active worker and its startup deadline, and exits at rest. Windows uses the interactive session logon time and unbiased interrupt time. Ubuntu uses the logind display session, boot ID and monotonic clock. The versioned runtime lives under `%LOCALAPPDATA%/AgentPetsGift` or `$XDG_DATA_HOME/AgentPetsGift` (default `~/.local/share/AgentPetsGift`). The installed profile is `~/.agent-pets/gift` on all three platforms. WSL2 forwarding is deferred.
+
+Both agents' local CLI and desktop/editor clients are in scope. See the [acceptance checklist](acceptance.md) for physical coverage. The standalone foreground renderer and hooks remain available separately.
