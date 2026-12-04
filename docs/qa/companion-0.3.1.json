@@ -30,6 +30,41 @@
     "chrome_version": "intentionally not recorded; not a release gate",
     "wireless_backend_and_individual_client_variants": "not recorded"
   },
-  "battery_fitted_recovery_and_both_slot_handover": "pending",
+  "reported_mac": {
+    "model": "Mac17,9",
+    "macos": "27.2.1",
+    "architecture": "arm64",
+    "python": "3.14.10",
+    "uv": "0.13.9",
+    "provenance": "previous maker reports for the same Mac; not recaptured for this checklist"
+  },
+  "battery_fitted_recovery_and_both_slot_handover": "passed",
+  "physical_recovery": {
+    "date": "2026-12-04",
+    "unit": "ECD61B3B2B88",
+    "case_assembled": true,
+    "battery_connected": true,
+    "usb_connected": true,
+    "rom_entry": "physical BOOT held during RESET; canonical MAC verified",
+    "full_flash_backup_bytes": 16777216,
+    "full_flash_backup_sha256": "13b1b8c86d1916edb090bf1ffa8fe4f03b7a83d3fee3f1cb3eb65078074e71ff",
+    "installed_bootloader_and_partition_table_match_release": true,
+    "app0_baseline_verified_before_otadata_reset": true,
+    "bootloader_partition_table_nvs_and_app1_unchanged_during_rom_restore": true,
+    "recovered_screen_and_touch": "passed by maker report",
+    "return_update": "immutable 0.3.1 production browser module over a Windows maker-only serial adapter",
+    "lost_chunk_ack_retried": true,
+    "lost_final_ack_verified_without_reflash": true,
+    "update_begin_count": 1,
+    "update_finish_count": 1,
+    "same_unit_expected_version_and_build_confirmed": true,
+    "preferences_preserved": ["brightness", "volume", "muted", "voice", "idle_minutes", "battery_installed", "character", "scenery"],
+    "slots": {
+      "app0": "0.2.2 web-prototype-3; pinned known-good baseline, boot and Web setup verified",
+      "app1": "0.3.1 d5591a38f5a55f3fac3d03ff90e6d06f33728347; boot and Web setup verified"
+    },
+    "normal_usb_identity_restored": true,
+    "post_rom_bluetooth_reconnection": "not repeated; Mac Bluetooth passed before recovery and NVS pairing storage was preserved"
+  },
   "checklist": "https://pets.giosch.com/test/checklist.html"
 }
