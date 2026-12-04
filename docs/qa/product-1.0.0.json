@@ -1,0 +1,159 @@
+{
+  "date": "2026-12-04",
+  "version": "1.0.0",
+  "status": "accepted for stable publication",
+  "owner_release_decision": "The project owner explicitly selected: Publish now; waive the remaining manual checks. This accepts the recorded coverage limits without marking unperformed checks as passed.",
+  "source": "6fe6a1d427828949d9b55ec65f45db5bb68e9d84",
+  "tag": "companion-v1.0.0",
+  "release_url": "https://github.com/giosch/agent-pets/releases/tag/companion-v1.0.0",
+  "workflow": {
+    "run": {
+      "id": 47377356405,
+      "head_sha": "6fe6a1d427828949d9b55ec65f45db5bb68e9d84",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/giosch/agent-pets/actions/runs/47377356405"
+    },
+    "jobs": [
+      {
+        "id": 145195885937,
+        "name": "build",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      },
+      {
+        "id": 145195886554,
+        "name": "browser-check",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      },
+      {
+        "id": 145197842652,
+        "name": "desktop-check (ubuntu-26.04)",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      },
+      {
+        "id": 145197842709,
+        "name": "mac-check",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      },
+      {
+        "id": 145197842727,
+        "name": "desktop-check (windows-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      },
+      {
+        "id": 145197845704,
+        "name": "apple-silicon",
+        "status": "completed",
+        "conclusion": "skipped",
+        "active_step": null
+      },
+      {
+        "id": 145199387513,
+        "name": "publish-preview",
+        "status": "completed",
+        "conclusion": "success",
+        "active_step": null
+      }
+    ],
+    "artifacts": [
+      {
+        "id": 15863355153,
+        "name": "companion-release",
+        "size": 16452405,
+        "digest": "sha256:d88612bdd1257a23328af9468035d5448f999545492a934f2373473f52d4bcaf"
+      },
+      {
+        "id": 15863090482,
+        "name": "companion-desktop-proof-Windows",
+        "size": 322,
+        "digest": "sha256:0153f62755997bfe441624eacfa962243a95b548356e8d3ee584115b453c97d4"
+      },
+      {
+        "id": 15862910971,
+        "name": "companion-mac-proof",
+        "size": 936,
+        "digest": "sha256:52dd52394de5e0279ade6433a706e2e9d96fac9e33179794c3355f25b0d1de0c"
+      },
+      {
+        "id": 15862867094,
+        "name": "companion-desktop-proof-Linux",
+        "size": 313,
+        "digest": "sha256:00ff45b13691b67486296f0e9933c66ec7f222d4facb1215cbebdc1fb259578b"
+      },
+      {
+        "id": 15860559886,
+        "name": "companion-browser-proof",
+        "size": 1039971,
+        "digest": "sha256:cc5476b1f2a4dc3c56f82aa059e075475ae94d0883750d8cc41161fce6bbcf41"
+      }
+    ]
+  },
+  "wheel": {
+    "file": "agent_pets_habitat-1.0.0-py3-none-any.whl",
+    "url": "https://github.com/giosch/agent-pets/releases/download/companion-v1.0.0/agent_pets_habitat-1.0.0-py3-none-any.whl",
+    "size": 2243107,
+    "sha256": "44daf453016ee812bc7225be7e4838f4f54cd79678a7fcd7120872029d17f61a"
+  },
+  "firmware": {
+    "file": "firmware.bin",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "version": "1.0.0",
+    "build": "6fe6a1d427828949d9b55ec65f45db5bb68e9d84",
+    "size": 3244400,
+    "sha256": "82835891339ef0c7c4d31ff5b0298c34f282e60e392bbfa438505a29c99a2656"
+  },
+  "local_checks": {
+    "python_tests": 273,
+    "subtests": 4,
+    "platform_skips": 2,
+    "node_checks": 13,
+    "browser": [
+      "setup desktop/mobile and Connections",
+      "foreground four-session habitat"
+    ],
+    "source_review": "Astra; all reported blockers fixed",
+    "artwork": "35 exact-byte approvals accepted"
+  },
+  "windows_installed_wheel": {
+    "wheel_sha256": "44daf453016ee812bc7225be7e4838f4f54cd79678a7fcd7120872029d17f61a",
+    "native_lifecycle": "passed",
+    "isolated_profile": true,
+    "physical_transport": "not part of this test"
+  },
+  "physical_firmware": {
+    "version": "1.0.0",
+    "build": "6fe6a1d427828949d9b55ec65f45db5bb68e9d84",
+    "same_selected_unit": true,
+    "audio_queued": 4,
+    "audio_complete_writes": 4,
+    "drops": 0,
+    "failures": 0,
+    "screen_off_output": 0,
+    "wake_output": 255,
+    "deep_wake_cause": 4,
+    "web_round_trip": true,
+    "preferences_and_calibration_preserved": true,
+    "battery_percent": 100
+  },
+  "earlier_candidate_user_report": "0.3.6 feedback-test3 audio and manual Next/visual check accepted: works for me.",
+  "remaining_manual_coverage": [
+    "Exact 1.0 package on the managed Apple-silicon Mac; background USB/Bluetooth and recovery.",
+    "Physical Ubuntu USB/Bluetooth and the remaining Windows/Ubuntu hardware scenarios in docs/acceptance.md."
+  ],
+  "limits": [
+    "Intel native CI and Ubuntu virtual graphical login do not establish physical target-Mac or Ubuntu device acceptance.",
+    "USB indicator reports active USB data; actual charge current/state is unknown.",
+    "Browser demand-worker rediscovery and appearance continuity remain documented deferred work."
+  ]
+}

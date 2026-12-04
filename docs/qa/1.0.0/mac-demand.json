@@ -1,0 +1,19 @@
+{
+  "hardware_and_tcc": "not tested on CI",
+  "architecture": "x86_64",
+  "target_architecture": false,
+  "installed_python": "/Users/runner/Library/Application Support/AgentPetsGift/releases/1.0.0/venv/bin/python",
+  "gui_epoch": "DF68B04D-4B07-411F-95B2-25AAEC88C722:100002",
+  "launchd_pid_verified": true,
+  "hid_natural_exit_after_executor_teardown": true,
+  "custom_hook_profiles_restored_in_worker": true,
+  "idle_exit_with_no_display": true,
+  "no_process_group_at_rest": true,
+  "pause_blocks_ingress": true,
+  "resume_verified": true,
+  "browser_stop_resume_verified": true,
+  "failed_upgrade_restored_runtime_and_job": true,
+  "missing_interpreter_three_attempts_and_backlog": true,
+  "explicit_repair_replays_backlog": true,
+  "public_cli_commands": true
+}

@@ -2,9 +2,9 @@
 
 ## Agent Pets 1.0.0
 
-The 1.0 candidate combines the existing supported companion platforms with the reviewed audio, battery-estimate, animation-viewer and display-transition fixes. Its final version-stamped firmware and packaged wheel require their own recorded hashes and checks before promotion. The maker accepted the source-equivalent 0.3.6 `feedback-test3` firmware after real-device audio, calibration, deep-sleep and Web setup checks; those observations are retained as earlier-candidate evidence.
+The [1.0.0 acceptance record](qa/product-1.0.0.json) pins the final source, wheel and firmware hashes. Build/package, browser, Intel native Mac and exact-wheel Windows/Ubuntu CI passed. The published wheel passed isolated native Windows setup, idle exit, cold replay of both installed hooks, pause/resume and uninstall. The final firmware passed same-unit A/B installation, four complete audio writes without drops/failures, full-battery calibration persistence, screen-off/wake, timed deep sleep and Web ownership round trips. Public wheel and hosted updater bytes were verified against those qualified artifacts.
 
-Use the release checklist below for the exact 1.0 artifacts. Preserve the distinction between native CI, a virtual graphical login and a physical target computer. Previous platform acceptance and waivers remain scoped to their recorded versions.
+The owner explicitly approved stable 1.0.0 publication and waived the remaining manual platform checks on 2026-12-04. Exact-package physical managed-Mac, physical Ubuntu and the remaining Windows/Ubuntu hardware scenarios remain unverified, as recorded; they are not relabeled as passed. Earlier 0.3.x reports remain earlier-candidate evidence. The checklist below remains the default qualification policy for future releases.
 
 ## Recorded evidence
 

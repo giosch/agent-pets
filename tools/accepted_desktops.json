@@ -1,10 +1,10 @@
 {
   "windows-x64": {
-    "version": "0.3.3",
-    "sha256": "8ff81af51959686d626def76bf90b447960761f3dfe5d344839f6231646b4478"
+    "version": "1.0.0",
+    "sha256": "44daf453016ee812bc7225be7e4838f4f54cd79678a7fcd7120872029d17f61a"
   },
   "ubuntu-26.04-x64": {
-    "version": "0.3.3",
-    "sha256": "8ff81af51959686d626def76bf90b447960761f3dfe5d344839f6231646b4478"
+    "version": "1.0.0",
+    "sha256": "44daf453016ee812bc7225be7e4838f4f54cd79678a7fcd7120872029d17f61a"
   }
 }

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — Release candidate
+## 1.0.0 — 2026-12-04
 
 - Unify the on-demand companion, touchscreen firmware, browser setup and offline updater under one release version for supported Mac, Windows and Ubuntu computers.
 - Preserve button feedback during competing speech and idle audio shutdown; add bounded startup retry and audio diagnostics.
