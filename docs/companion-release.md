@@ -12,7 +12,7 @@ Existing installed paths, label and ownership markers deliberately retain histor
 
 ## Matching release artifacts
 
-1. Change the package version in `pyproject.toml` before publishing changed release bytes. 0.3.1 is the current published preview; never overwrite assets under 0.3.0, 0.3.1 or any existing release version.
+1. Change the package version in `pyproject.toml` before publishing changed release bytes. 0.3.1 is the current accepted release; never overwrite assets under 0.3.0, 0.3.1 or any existing release version.
 2. Companion release CI builds the pinned S3 image using `tools/build_firmware.py`. `tools/package_companion.py prepare` stages the matching firmware and browser updater into the package before the wheel build. `finish` verifies byte identity and produces the descriptor, checksums, browser ZIP and maker recovery ZIP. The same staged assets belong in the source distribution.
 3. Run Python tests, foreground browser acceptance, website browser/protocol checks, package installation checks, and native Mac lifecycle/HID teardown smoke checks. Intel native CI is separate from target Apple-silicon and physical device acceptance. Optional ARM runner coverage must not gate all progress on runner availability.
 4. `companion-vX.Y.Z` tags build/publish immutable **previews**. Physical acceptance must cover those exact bytes before promoting that same release to accepted; do not rebuild during promotion.
