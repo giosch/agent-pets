@@ -18,7 +18,7 @@ Open **[pets.giosch.com](https://pets.giosch.com/)** in Chrome and use its copya
 
 Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. There is no unsigned app, paid developer membership, or permanently open Terminal/browser requirement. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
 
-**Release status:** 0.3.1 is the current published preview. Its build, package, browser and native Intel Mac checks passed. The four-step physical Mac checklist passed by maker report on 2026-12-04; battery-fitted recovery and both-slot handover checks remain pending before promotion. See [acceptance and remaining work](docs/acceptance.md).
+**Release status:** 0.3.1 is the current published preview. Its build, package, browser and native Intel Mac checks passed. The physical Mac checklist passed for Claude Code by maker report on 2026-12-04; battery-fitted recovery and both-slot handover checks remain pending before promotion. Codex hardware testing is deferred to a future Windows companion and is outside this release's acceptance scope. See [acceptance and remaining work](docs/acceptance.md).
 
 ## How it fits together
 

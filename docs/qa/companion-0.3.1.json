@@ -20,13 +20,15 @@
   "previous_0_3_0_versioned_url_and_firmware": "verified unchanged",
   "preview_excluded_from_accepted_update_feed": true,
   "physical_mac_checklist": {
-    "status": "passed by maker report",
+    "status": "passed for Claude Code by maker report",
     "date": "2026-12-04",
     "install_and_connections": "passed",
     "rollback_reinstall_and_pause_preservation": "passed",
     "matching_offline_firmware_update_settings_and_bonds": "passed",
-    "both_agents_usb_bluetooth_switching_closed_setup_and_idle_exit": "passed",
-    "chrome_version_wireless_backend_and_individual_client_variants": "not recorded"
+    "claude_code_usb_bluetooth_switching_closed_setup_and_idle_exit": "passed",
+    "codex_hardware_testing": "not performed; deferred by the maker to a future Windows companion, outside this release scope",
+    "chrome_version": "intentionally not recorded; not a release gate",
+    "wireless_backend_and_individual_client_variants": "not recorded"
   },
   "battery_fitted_recovery_and_both_slot_handover": "pending",
   "checklist": "https://pets.giosch.com/test/checklist.html"
