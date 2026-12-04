@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'host'))
 from agent_pets_habitat.companion_release import validate, install_command
 from build_firmware import manifest
-from package_web_setup import package
+from package_web_setup import UI, package
+from agent_pets_habitat.web_setup import verify_bundle
 
 
 def prepare(firmware):
@@ -23,7 +24,7 @@ def prepare(firmware):
     package(firmware,ROOT/'host/agent_pets_habitat/web_setup_assets')
 
 
-def finish(firmware, folder):
+def finish(firmware, folder, *, desktop_only=False):
     wheels = list(folder.glob('agent_pets_habitat-*-py3-none-any.whl'))
     if len(wheels) != 1:raise ValueError('Expected exactly one wheel')
     wheel = wheels[0]
@@ -32,7 +33,19 @@ def finish(firmware, folder):
     data = (firmware/'firmware.bin').read_bytes()
     if manifest(data,version,meta['build']) != meta:raise ValueError('Firmware and wheel versions differ')
     web = folder/'web-setup'
-    package(firmware,web)
+    if desktop_only:
+        # A previously built wheel is authoritative, including its text-file line endings.
+        web.mkdir()
+        with zipfile.ZipFile(wheel) as archive:
+            for name in (*UI, 'bundle.json', 'firmware/release.json', 'firmware/firmware.bin'):
+                path = web / name
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes(archive.read('agent_pets_habitat/web_setup_assets/'+name))
+        if (verify_bundle(web)['build'] != meta['build'] or json.loads((web/'firmware/release.json').read_bytes()) != meta
+                or (web/'firmware/firmware.bin').read_bytes() != data):
+            raise ValueError('The wheel contains a different browser or firmware release')
+    else:
+        package(firmware,web)
     # Check the wheel really carries the same updater and image, not just a
     # matching filename or a stale package cache from a previous build.
     with zipfile.ZipFile(wheel) as archive:
@@ -42,13 +55,19 @@ def finish(firmware, folder):
         for name in ('firmware.bin','release.json'):
             assert archive.read('agent_pets_habitat/firmware/'+name) == (firmware/name).read_bytes()
     value = validate({'schema':1,'version':version,'tag':'companion-v'+version,
-        'source':meta['build'],'platform':'macos-arm64','python':'3.14','onboarding':'live-pet',
+        'source':meta['build'],'platform':'windows-x64' if desktop_only else 'macos-arm64','python':'3.14','onboarding':'live-pet',
         'preview_platforms':['windows-x64','ubuntu-26.04-x64'],
         'wheel':{'file':wheel.name,'url':f'https://github.com/giosch/agent-pets/releases/download/companion-v{version}/{wheel.name}',
                  'size':wheel.stat().st_size,'sha256':hashlib.sha256(wheel.read_bytes()).hexdigest()},
         'firmware':meta,'web_url':f'https://pets.giosch.com/device/releases/{version}/'})
     (folder/'companion.json').write_text(json.dumps(value,indent=2)+'\n')
-    (folder/'INSTALL.txt').write_text(install_command(value)+'\n')
+    if desktop_only:
+        instructions = '\n\n'.join(label + '\n' + install_command({**value,'platform':target})
+                                   for label,target in [('Windows 11 x64 (PowerShell)','windows-x64'),
+                                                        ('Ubuntu Desktop 26.04 x64 (terminal)','ubuntu-26.04-x64')])
+    else:
+        instructions = install_command(value)
+    (folder/'INSTALL.txt').write_text(instructions+'\n')
     with zipfile.ZipFile(folder/'web-setup.zip','w',zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(web.rglob('*')):
             if path.is_file():archive.write(path,path.relative_to(web).as_posix())
@@ -76,6 +95,7 @@ if __name__ == '__main__':
     parser.add_argument('action',choices=('prepare','finish'))
     parser.add_argument('--firmware',type=Path,required=True)
     parser.add_argument('--out',type=Path,default=Path('companion-release'))
+    parser.add_argument('--desktop-only',action='store_true',help='Publish for Windows and Ubuntu on their own channels')
     args = parser.parse_args()
     if args.action == 'prepare':prepare(args.firmware)
-    else:print(json.dumps(finish(args.firmware,args.out),indent=2))
+    else:print(json.dumps(finish(args.firmware,args.out,desktop_only=args.desktop_only),indent=2))

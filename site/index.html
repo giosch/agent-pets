@@ -9,6 +9,8 @@
 <label for="platform">Your platform</label> <select id="platform"><option value="">Choose your platform</option><option value="macos-arm64">macOS · Apple silicon</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="other">Other</option></select>
 <p id="release" role="status">Checking available releases…</p>
 <div id="install" hidden><p id="requirements"></p>
+<p id="ubuntu-access" hidden>Your desktop account needs access to the pet’s USB port. If Connections reports a permission error, follow the <a href="#ubuntu-permissions">Ubuntu device access instructions</a>.</p>
+<p id="desktop-preview-installed" hidden>Already using 0.3.3 from the desktop preview bundle? You have this version. Use <a href="#controls">Help and maintenance</a> to reopen Connections.</p>
 <button id="copy-install" disabled>Copy setup command</button><p id="copy-feedback" role="status"></p><details id="command-details"><summary>See the command</summary><p>This installs the version shown above and verifies the package checksum.</p><textarea id="command" readonly spellcheck="false" aria-label="Setup command"></textarea></details>
 <p id="previous-version" hidden>With this release, open <a href="device/">display settings</a> in Chrome, connect over USB and choose Done. Return to Connections to connect an agent, review its hooks and send a prompt.</p>
 <ol id="journey-steps"><li>In Connections, choose Codex or Claude Code. Review the hooks in your agent if asked.</li><li>On your pet, tap <strong>Use this pet</strong> (or <strong>Done</strong> on earlier displays). Leave USB connected.</li><li>Send a prompt in a new local chat. Tap the pet when it reacts to see which chat it belongs to.</li></ol></div></section>
@@ -17,6 +19,11 @@
 <p>Pairing connects the pet to your computer. The companion also needs your permission to use Bluetooth for this pet.</p>
 <p>Plug the pet back in with a USB data cable. In <strong>Connections</strong>, click <strong>Go wireless</strong>. Keep the cable plugged in until Connections says <strong>Connected by Bluetooth</strong>, then unplug it.</p>
 <p>If you closed Connections, use the command in <a href="#controls">Help and maintenance</a> to reopen it. If <strong>Go wireless</strong> is hidden, send a prompt in a new chat with your connected coding agent and wait for the pet to react over USB.</p></section>
+<section id="ubuntu-permissions" hidden><h2>Ubuntu device access</h2>
+<p>If Agent Pets cannot open the USB port or Bluetooth HID device, download the <a href="70-agent-pets.rules" download>Agent Pets device rules</a>. Open a terminal in the download folder and run these two commands.</p>
+<pre><code>sudo install -m 0644 70-agent-pets.rules /etc/udev/rules.d/70-agent-pets.rules
+sudo udevadm control --reload-rules</code></pre>
+<p>Reconnect the pet and select <strong>Find USB display</strong> in Connections. The rules give the signed-in desktop user access to the pet’s USB and Bluetooth HID interfaces. On a managed computer, ask your administrator to install them.</p></section>
 <section id="controls"><details><summary>Help and maintenance</summary>
 <p>Choose your installed platform above to copy a command.</p><div class="controls">
 <button data-command="settings" disabled>Copy command to reopen Connections</button><button data-command="status" disabled>Copy status command</button><button data-command="pause" disabled>Copy pause command</button><button data-command="resume" disabled>Copy resume command</button><button data-command="retry" disabled>Copy repair command</button><button data-command="rollback" disabled>Copy rollback command</button><button data-command="web-setup" disabled>Copy offline display setup command</button><button data-command="uninstall" disabled>Copy uninstall command</button></div>

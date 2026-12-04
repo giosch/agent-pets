@@ -1,0 +1,4 @@
+# Agent Pets live and Web setup USB serial interfaces.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ATTRS{manufacturer}=="Agent Pets", TAG+="uaccess"
+# Agent Pets Bluetooth HID collection.
+SUBSYSTEM=="hidraw", KERNELS=="0005:303A:A937.*", TAG+="uaccess"

@@ -86,9 +86,10 @@ def build(releases,out,accepted=None):
         # A newer preview changes the current-download feed, not the existence
         # of previously published versioned pages and their offline bookmarks.
         extract_web(release,value,out)
-        key='candidate.json' if value['preview'] else 'release.json'
-        if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
-            selected[key]=(release,value)
+        if value['platform'] == TARGETS['darwin']:
+            key='candidate.json' if value['preview'] else 'release.json'
+            if key not in selected or version_key(value['version'])>version_key(selected[key][1]['version']):
+                selected[key]=(release,value)
         for platform in value.get('preview_platforms',[]):
             if platform not in (TARGETS['win32'],TARGETS['linux']):
                 raise ValueError('Unknown desktop release target')

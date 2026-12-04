@@ -26,6 +26,9 @@ function render() {
   const requirements = {'macos-arm64':'Apple-silicon macOS 15+', windows:'Windows 11 x64', linux:'Ubuntu Desktop 26.04 LTS x64'};
   element('requirements').textContent = `Requires ${requirements[platform.value]}, Chrome, uv and Python 3.14. Copy the command and run it in ${platform.value === 'windows' ? 'PowerShell' : 'your terminal'}.`;
   element('install').hidden = !available;
+  element('ubuntu-access').hidden = !available || platform.value !== 'linux';
+  element('ubuntu-permissions').hidden = platform.value !== 'linux' && location.hash !== '#ubuntu-permissions';
+  element('desktop-preview-installed').hidden = !available || release.version !== '0.3.3' || platform.value === 'macos-arm64';
   const legacy = available && release.onboarding !== 'live-pet';
   element('previous-version').hidden = !legacy;
   element('journey-steps').hidden = legacy;
