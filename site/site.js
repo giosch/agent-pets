@@ -24,23 +24,22 @@ async function copy(command, fieldId, detailsId, feedbackId) {
 function render() {
   const available = !!release && release.platform === targets[platform.value];
   const requirements = {'macos-arm64':'Apple-silicon macOS 15+', windows:'Windows 11 x64', linux:'Ubuntu Desktop 26.04 LTS x64'};
-  element('requirements').textContent = `Requires ${requirements[platform.value]}, Chrome, uv and Python 3.14. Copy the command and run it in ${platform.value === 'windows' ? 'PowerShell' : 'your terminal'}.`;
+  element('requirements').textContent = `Requires ${requirements[platform.value]}, Chrome, uv and Python 3.14. Copy the command, paste it into ${platform.value === 'windows' ? 'PowerShell' : 'your terminal'} and press Enter. Setup opens Connections in your browser.`;
   element('install').hidden = !available;
   element('ubuntu-access').hidden = !available || platform.value !== 'linux';
   element('ubuntu-permissions').hidden = platform.value !== 'linux' && location.hash !== '#ubuntu-permissions';
   element('desktop-preview-installed').hidden = !available || release.version !== '0.3.3' || platform.value === 'macos-arm64';
   const legacy = available && release.onboarding !== 'live-pet';
   element('previous-version').hidden = !legacy;
+  element('legacy-finish').hidden = !legacy;
   element('journey-steps').hidden = legacy;
   element('copy-install').disabled = !available;
+  element('copy-install').textContent = release?.preview ? 'Copy preview setup command' : 'Copy setup command';
   element('command').value = available ? setupCommand(release) : '';
-  element('controls-command').value = '';
-  for (const id of ['copy-feedback','controls-feedback']) element(id).textContent = '';
-  for (const button of commands) button.disabled = !available;
+  for (const button of commands) button.disabled = !targets[platform.value];
   const preview = release?.preview ? 'Preview for testing · ' : '';
-  element('release').textContent = available ? preview + 'Companion ' + release.version :
-    releaseError || (!platform.value ? 'Choose your platform for installation instructions.' :
-    release ? 'A companion installer for this platform is not available yet.' : 'Checking available releases…');
+  element('release').textContent = available ? preview + 'Companion ' + release.version + ' · matching display firmware included' :
+    releaseError || (!platform.value ? 'Choose your platform for installation instructions.' : 'Checking available releases…');
 }
 
 const detected = navigator.userAgentData?.platform || navigator.platform || '';
@@ -56,6 +55,9 @@ async function selectPlatform() {
   const selected = platform.value;
   release = null;
   releaseError = '';
+  element('copy-feedback').textContent = '';
+  element('controls-feedback').textContent = '';
+  element('controls-command').value = '';
   render();
   for (const link of deviceLinks) link.setAttribute('href','device/');
   if (targets[selected]) {
@@ -64,9 +66,9 @@ async function selectPlatform() {
       if (platform.value !== selected) return;
       release = current;
       for (const link of deviceLinks) link.href = current.web_url;
-    } catch (error) {
+    } catch {
       if (platform.value !== selected) return;
-      releaseError = selected === 'macos-arm64' ? error.message : 'A companion installer for this platform is not available yet.';
+      releaseError = 'The installer listing is unavailable. Try again later. If you already installed the companion, you can still use Help and maintenance below.';
     }
   }
   render();
