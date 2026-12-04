@@ -4,6 +4,8 @@ on:
     paths:
       - 'pyproject.toml'
       - 'host/**'
+      - 'firmware/AgentPets_ES3C35P/**'
+      - 'assets/device/voice/phrases.json'
       - 'assets/habitat/**'
       - 'assets/svg-animations/**'
       - '.github/workflows/habitat.yml'
@@ -11,6 +13,7 @@ on:
     paths:
       - 'pyproject.toml'
       - 'host/**'
+      - 'firmware/AgentPets_ES3C35P/**'
       - 'assets/**'
       - '.github/workflows/habitat.yml'
   workflow_dispatch:

@@ -3,6 +3,7 @@
 Agent Pets is the ES3C35P ESP32-S3 touchscreen, its on-demand Python companion, the setup website, and a retained browser renderer. Read README.md and docs/architecture.md first. Hardware/build details are in docs/es3c35p.md; the remaining acceptance work is in docs/acceptance.md.
 
 - Firmware: Arduino-ESP32, LovyanGFX and NimBLE-Arduino; not the retired C6 ESP-IDF/LVGL product. Build with tools/build_firmware.py. Do not flash attached hardware as an incidental test.
+- Use “computer” in on-device setup and pairing instructions. Keep all display text and spoken prompts independent of the computer’s operating system.
 - Python: host/agent_pets_habitat; host/habitat.py becomes the packaged cli.py. Install test dependencies with `python -m pip install -e '.[dev,usb,bluetooth]'`; run `python -m pytest host/tests`.
 - Website: source in site; Node protocol/release tests and host/tests/companion_release_browser.cjs. Release and deployment procedure: docs/companion-release.md.
 - Browser: host/tests/habitat_browser.cjs covers foreground operation. Do not imply it proves native demand-worker restart recovery. Browser improvements are deferred in docs/architecture.md.
