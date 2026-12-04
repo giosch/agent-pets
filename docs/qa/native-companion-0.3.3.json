@@ -23,7 +23,7 @@
       "cold": "The installed companion reached dormant state and released its wake marker at the normal timeout. The stored Codex command then woke the worker. From invocation to the observed physical USB acknowledgement took 1.0 seconds. The pet acknowledged the removal on SessionEnd.",
       "cold_ack_sequence": [3, 4]
     },
-    "real_agents": "Codex registration and command probe passed. Codex reported the installed hooks need review. A real user prompt has yet to complete onboarding. The Claude Code client was unavailable on this machine."
+    "real_agents": "The user approved the Agent Pets hooks in Codex and confirmed that the pet reacted. Codex reported the hooks as trusted. The installed companion recorded Codex as the first live agent and completed onboarding. The enrolled USB pet acknowledged a scene containing one Codex session at sequence 14. The Claude Code client was unavailable on this machine."
   },
   "ubuntu": {
     "os": "Ubuntu 26.04.1 LTS x64",
@@ -34,7 +34,7 @@
     "physical_device": "Pending"
   },
   "remaining": [
-    "Real interactive Codex and Claude Code activity on each target, including visible confirmation on the pet.",
+    "Real Claude Code activity on Windows, and real Codex and Claude Code activity on Ubuntu, with visible confirmation on the pet.",
     "Native Bluetooth pairing, battery operation, suspend/resume and first hook after a fresh login on both targets.",
     "Physical Ubuntu USB access, Web setup handoff, offline firmware update and reconnection on each target."
   ]
