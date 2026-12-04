@@ -47,13 +47,14 @@
         </details>
       </div>
     </section>
+    <p id="inspection" role="status" hidden></p>
+    <div id="recovery" hidden><p>This tab lost contact with the companion.</p><button id="reopen" hidden>Copy command to reopen Connections</button><p id="reopen-message" role="status"></p><input id="reopen-command" aria-label="Command to reopen Connections" readonly hidden></div>
     <p class="empty-help" id="empty-help" hidden>Waiting for a coding session. Connect your agents in <a href="/connections">Connections</a>.</p>
     <noscript>Enable JavaScript to display live session activity.</noscript>
-    <section class="event-feed" aria-labelledby="feed-heading">
-      <h2 id="feed-heading">Event feed</h2>
+    <details class="event-feed"><summary>Recent activity</summary>
       <p id="feed-empty">Waiting for the first agent event…</p>
       <ol id="feed" aria-label="Latest 200 events, newest first" tabindex="0"></ol>
-    </section>
+    </details>
   </main>
 </body>
 </html>

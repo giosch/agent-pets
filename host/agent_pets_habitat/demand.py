@@ -269,9 +269,38 @@ def enrollment_verified(directory,epoch,device):
             not re.fullmatch('[A-F0-9]{12}',device.get('unit',''))):return False
     with gate(directory):
         settings=config(directory)
-        if settings.get('hold_epoch')!=epoch or not settings.get('hold_until'):return False
-        settings.update(hold_until=0,enrolled_unit=device['unit'])
+        if (settings.get('epoch') != epoch or settings.get('paused') or not settings.get('enabled')
+                or settings.get('activation') != 'ready' or settings.get('enrolled_unit')):
+            return False
+        settings['enrolled_unit'] = device['unit']
         settings['revision']=settings.get('revision',0)+1
         atomic(directory/'demand.json',settings)
-    (directory/'setup-complete').touch(mode=0o600)
     return True
+
+
+def confirm_first_use(directory, settings, device, events):
+    from .control import integration
+    since = settings.get('first_use_since')
+    unit = settings.get('enrolled_unit')
+    scene = device.get('acknowledged_scene', {})
+    if (since is None or not unit or device.get('state') != 'connected' or
+            device.get('transport') != 'USB' or device.get('unit') != unit or scene.get('unit') != unit):
+        return False
+    for sid in scene['sessions']:
+        source = sid.partition(':')[0]
+        prompt = events.get(source, {}).get('prompts', {}).get(sid)
+        if (not prompt or prompt['time'] < since or prompt['sequence'] > scene['sequence']
+                or integration(source, directory)['state'] != 'installed'):
+            continue
+        with gate(directory):
+            current = config(directory)
+            if (current.get('generation') != settings.get('generation') or current.get('paused')
+                    or not current.get('enabled') or current.get('activation') != 'ready'
+                    or current.get('first_use_since') != since or current.get('enrolled_unit') != unit):
+                return False
+            del current['first_use_since']
+            current.update(first_live_agent=source, hold_until=0, revision=current.get('revision',0)+1)
+            atomic(directory/'demand.json', current)
+            (directory/'setup-complete').touch(mode=0o600)
+        return True
+    return False

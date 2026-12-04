@@ -44,6 +44,11 @@ h1 { font-family: "DM Serif Text", Georgia, serif; font-size: clamp(36px,5vw,66p
 .glass { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 2.48; min-height: 246px; border-radius: 10px; background: #91b6b4; }
 .landscape { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: cover; object-position: center bottom; image-rendering: pixelated; }
 .occupants { position: absolute; bottom: 18%; left: 10%; right: 10%; display: flex; align-items: end; justify-content: space-evenly; }
+button.pet { padding: 0; border: 0; background: transparent; box-shadow: none; cursor: pointer; }
+button.pet:focus-visible { outline: 3px solid #244d40; outline-offset: -4px; }
+#inspection, #journey { padding: .8rem 1rem; background: #e8eee1; border-radius: .6rem; }
+.event-feed summary, .agent-list details summary { cursor: pointer; }
+.agent-list details button { margin: .4rem; }
 .pet { position: relative; width: min(25vw, 240px); height: min(25vw, 240px); flex: 0 1 31%; min-width: 0; animation: arrive .28s ease-out; }
 .pet > img { width: 100%; height: 100%; object-fit: contain; display: block; image-rendering: pixelated; pointer-events: none; }
 .pet[data-resting] { opacity: .92; }

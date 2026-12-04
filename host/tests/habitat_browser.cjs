@@ -78,6 +78,7 @@ async function main() {
   await settings.goto(url + "connections#manage=" + management);
   const claude = settings.locator("article").filter({has:settings.getByRole("heading",{name:"Claude Code"})});
   await claude.getByText("Waiting for first event.",{exact:false}).waitFor();
+  await claude.getByText("Details",{exact:true}).click();
   await claude.getByRole("button",{name:"Check command"}).click();
   await settings.getByText("Claude Code command reached the host.").waitFor();
   assert.equal((await (await fetch(url + "v1/snapshot")).json()).sessions.length, 0);
@@ -98,6 +99,11 @@ async function main() {
   const color = await pet(page, "claude:a").getAttribute("data-palette");
   hook("codex", "d", "PermissionRequest", { tool_name: "Bash", tool_use_id: "d" });
   await pet(page, "codex:d").locator(".signal[data-kind=approval]").waitFor();
+  await pet(page,"codex:d").focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#inspection").getByText(/Codex.*Needs approval/).waitFor();
+  assert.equal(await page.locator("#feed").isVisible(), false);
+  await page.getByText("Recent activity",{exact:true}).click();
   await page.locator("#feed li").first().getByText("Shows the approval symbol.").waitFor();
   hook("codex", "d", "PostModelRequest", {status: "completed"});
   await page.locator("#feed li").first().getByText("Keeps its current pose and symbols.").waitFor();
@@ -110,6 +116,7 @@ async function main() {
   await second.goto(url, { waitUntil: "domcontentloaded" });
   await pet(second, "claude:a").locator(".signal[data-kind=ready]").waitFor();
   assert.equal(await second.locator("#feed li").count(), 15);
+  await second.getByText("Recent activity",{exact:true}).click();
   assert.match(await second.locator("#feed li").first().innerText(), /Celebrates the finished turn/);
   assert.equal(await second.locator("[data-moment]").count(), 0);
   assert.equal(await pet(second, "claude:a").getAttribute("data-palette"), color);

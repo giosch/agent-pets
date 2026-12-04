@@ -138,10 +138,10 @@ static const char* linkLabel()
 {
   switch (linkState()) {
     case LinkState::WebSetup: return "Web setup";
-    case LinkState::Resting: return "Ready for next session";
-    case LinkState::PcOffline: return "PC disconnected";
+    case LinkState::Resting: return "Ready for your next chat";
+    case LinkState::PcOffline: return "Computer disconnected";
     case LinkState::CompanionOffline: return "Companion offline";
-    case LinkState::BackendOffline: return "Backend not found";
+    case LinkState::BackendOffline: return "Waiting for activity";
     default: return bluetoothSource ? bluetoothTransport() : "USB";
   }
 }
@@ -414,7 +414,10 @@ bool habitatReceive(const cJSON* root, bool wireless)
   if (localTime) { clockKnown = true; clockSeconds = localTime->valueint; clockUpdated = now; }
   if (activity && pcActivityToken.length()) changed = pcActivityToken != activity->valuestring;
   pcActivityToken = activity ? activity->valuestring : "";
-  if (changed) habitatInteraction();
+  if (changed) {
+    if (count > 0) demo = false;
+    habitatInteraction();
+  }
   if (announce >= 0) showBubble(pets[announce], true);
   return true;
 }
@@ -704,13 +707,13 @@ static void drawPetBubble(uint32_t now)
     String title, words;
     switch (linkState()) {
       case LinkState::Live: title = "All connected"; words = "Your pets are up to date."; break;
-      case LinkState::WebSetup: title = "Web setup"; words = "Open pets.giosch.com in Chrome, then Connect."; break;
-      case LinkState::Resting: title = "Ready for next session"; words = "Your pet will return when you start working."; break;
-      case LinkState::PcOffline: title = "PC disconnected"; words = "Reconnect Bluetooth or plug in USB."; break;
-      case LinkState::CompanionOffline: title = "Waiting for companion"; words = "Start Agent Pets on your computer."; break;
-      default: title = "Waiting for habitat"; words = "Open the Agent Pets habitat host."; break;
+      case LinkState::WebSetup: title = "Web setup"; words = "Open pets.giosch.com on your computer."; break;
+      case LinkState::Resting: title = "Ready for your next chat"; words = "Your pet will return when you start working."; break;
+      case LinkState::PcOffline: title = "Computer disconnected"; words = "Reconnect Bluetooth or plug in USB."; break;
+      case LinkState::CompanionOffline: title = "Waiting for companion"; words = "Send a prompt in a connected agent."; break;
+      default: title = "Waiting for habitat"; words = "Reopen Connections on your computer."; break;
     }
-    String transport = bluetoothConnected() ? "Bluetooth / " + String(bluetoothTransport()) : bridgeActive() ? "USB" : "No PC link";
+    String transport = bluetoothConnected() ? "Bluetooth / " + String(bluetoothTransport()) : bridgeActive() ? "USB" : "No computer link";
     drawInfoBubble(176, "CONNECTION", title, words, transport, UI_ACCENT);
     return;
   }
@@ -870,10 +873,11 @@ static void drawSettings()
   canvas.setFont(&fonts::Font4);
   canvas.setTextColor(UI_INK);
   canvas.drawString("Settings", 22, 19);
-  settingsButton(150, 12, 130, giftWebSetup()?"Done":"Web setup", false);
+  settingsButton(150, 12, 130, giftWebSetup()?"Use this pet":"Web setup", false);
   canvas.fillRoundRect(424, 12, 42, 38, 10, UI_SURFACE);
   canvas.drawLine(439, 25, 451, 37, UI_INK);
   canvas.drawLine(451, 25, 439, 37, UI_INK);
+  settingsButton(292, 12, 118, demo ? "End demo" : "Try demo", false);
   settingsButton(14, 82, 112, "Audio", settingsPage == 1);
   settingsButton(14, 134, 112, "Bluetooth", settingsPage == 2);
   settingsButton(14, 186, 112, "Display", settingsPage == 3);
@@ -942,13 +946,13 @@ static void drawSettings()
     canvas.setTextColor(UI_SECONDARY);
     unsigned seconds = bluetoothPairSeconds();
     String status = seconds ? "Ready to pair - " + String(seconds) + "s"
-                    : !bluetoothBonded() ? "No paired Mac" : linkState() == LinkState::Live
+                    : !bluetoothBonded() ? "No paired computer" : linkState() == LinkState::Live
                     ? "Live via " + String(bluetoothSource ? bluetoothTransport() : "USB") : String(linkLabel());
     canvas.drawString(status, 162, 113);
-    settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair Mac");
+    settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair computer");
     bool confirming = forgetConfirm.secondsLeft(esp_timer_get_time()) != 0;
-    settingsButton(162, 260, 276, giftWebSetup()?"Finish web setup":"Web setup", false);
-    settingsButton(162, 206, 276, confirming ? "Tap again to forget Macs" : "Forget paired Macs", false);
+    settingsButton(162, 260, 276, giftWebSetup()?"Use this pet":"Web setup", false);
+    settingsButton(162, 206, 276, confirming ? "Tap again to forget" : "Forget paired computers", false);
   }
 }
 
@@ -1107,9 +1111,8 @@ static void drawHabitat(uint32_t now)
     drawSettingsControl();
     canvas.fillRect(0, 263, 480, 57, UI_PAPER);
     canvas.drawFastHLine(0, 263, 480, UI_LINE);
-    drawControl(0, 8, 152, "CHARACTER", artCharacters[character].name, false);
-    drawControl(1, 168, 196, "HABITAT", artBackdrops[scenery].name, false);
-    drawControl(2, 372, 100, "MODE", demo ? "Demo" : "Live", demo);
+    drawControl(0, 8, 214, "CHARACTER", artCharacters[character].name, false);
+    drawControl(1, 230, 242, "HABITAT", artBackdrops[scenery].name, false);
   } else {
     drawAmbientStatus(extra);
   }
@@ -1132,9 +1135,9 @@ static void drawGiftBanner()
     canvas.drawPixel(left+x,top+y,uint16_t((r<<11)|(g<<5)|b));
   }
   canvas.setFont(&fonts::Font2); canvas.setTextColor(0xFFFF); canvas.setTextDatum(MC_DATUM);
-  canvas.drawString(giftBusy()?"Updating... Keep USB connected":"Web setup | pets.giosch.com",240,top+height/2);
+  canvas.drawString(giftBusy()?"Updating... Keep USB connected":"On your computer, open pets.giosch.com",240,top+height/2);
   if (giftWebSetup() && !giftBusy() && !giftTransitioning() && !settingsPage)
-    settingsButton(384, 270, 88, "Done", false);
+    settingsButton(320, 218, 152, "Use this pet", true);
 }
 
 static void render()
@@ -1254,7 +1257,7 @@ uint32_t habitatTick()
   }
   if (giftBusy() || giftTransitioning()) {
     // Keep touch scanning and wake handling, but no settings/exit during commit.
-  } else if (giftWebSetup() && firstTouch && !settingsPage && !powerMenu && x>=384 && y>=270) {
+  } else if (giftWebSetup() && firstTouch && !settingsPage && !powerMenu && x>=320 && x<=472 && y>=218 && y<=256) {
     giftFinish(); lastButtonTouch=now;
   } else if (powerMenu) {
     if(firstTouch) {
@@ -1281,6 +1284,8 @@ uint32_t habitatTick()
         buttonAudioPlay();
       } else if (x >= 150 && x <= 280 && y >= 12 && y <= 50) {
         if (giftWebSetup()) giftFinish(); else giftRearm();
+      } else if (x >= 292 && x <= 410 && y >= 12 && y <= 50) {
+        demo = !demo; settingsPage = 0; uiVisible = false; bubbleUntil = 0;
       } else if (x >= 14 && x <= 126 && y >= 82 && y <= 122) {
         settingsPage = 1;
         buttonAudioPlay();
@@ -1339,7 +1344,7 @@ uint32_t habitatTick()
   } else if (uiVisible && firstTouch) {
     int control = -1;
     if (x >= 426 && y <= 54) control = 3;
-    else if (y >= 263) control = x < 164 ? 0 : x < 368 ? 1 : 2;
+    else if (y >= 263) control = x < 226 ? 0 : 1;
     if (control >= 0) {
       lastButtonTouch = now;
       pressedControl = control;
@@ -1352,8 +1357,7 @@ uint32_t habitatTick()
       scenery = (scenery + 1) % (sizeof(artBackdrops) / sizeof(artBackdrops[0]));
       preferences.putUChar("scenery", scenery);
       loadBackdrop();
-    } else if (control == 2) { demo = !demo; bubbleUntil = 0; }
-    else if (control == 3) {
+    } else if (control == 3) {
       settingsPage = 1;
       bubbleUntil = 0;
     }

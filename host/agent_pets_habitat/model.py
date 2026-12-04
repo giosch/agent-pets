@@ -304,7 +304,7 @@ class Habitat:
             before, after = old.public() if old else {}, session.public()
             if old is None or (before.get("activity"), before.get("attention")) != (after.get("activity"), after.get("attention")):
                 session.activity_since = observed if observed is not None else time.time()
-            if old == session and moment is None:
+            if old == session and moment is None and signal.kind != "prompt":
                 return
             sessions[sid] = session
             message = {"type": "update", "session": session.public()}
@@ -363,7 +363,15 @@ class Habitat:
             sequence = self.sequence + int(message is not None)
             last_events = self.last_events.copy()
             if observed is not None:
+                prompts = {key: value for key, value in last_events.get(signal.source, {}).get("prompts", {}).items()
+                           if key in sessions}
+                if (signal.kind == "prompt" and signal.event == "UserPromptSubmit" and
+                        not stale and sid not in transient_forks and sid in sessions and message and
+                        (not signal.turn or sessions[sid].turn == signal.turn)):
+                    prompts[sid] = {"time": observed, "sequence": sequence}
                 last_events[signal.source] = {"time": observed, "kind": signal.kind}
+                if prompts:
+                    last_events[signal.source]["prompts"] = prompts
             if change or observed is not None or transient_forks != self.transient_forks or evidence!=self.liveness:
                 self._record(sessions,closed,sequence,next_order,transient_forks,checkpoint or self.checkpoint,last_events,evidence)
             self.checkpoint = checkpoint or self.checkpoint

@@ -14,16 +14,18 @@ let onDemand = false;
 let lastTrustCheck = 0;
 let checkingTrust = false;
 let updateCommand = "";
+let launcher = "";
+let sawFirstUse = false;
 async function copyCommand(command) {
   try {
     await navigator.clipboard.writeText(command);
-    el("feedback").textContent = "Copied. Paste into Terminal and press Return.";
+    el("feedback").textContent = "Copied. Run the command in your terminal.";
   } catch {
     const field = el("maintenance-command");
     el("companion-maintenance").hidden = false;
     el("companion-maintenance").open = true;
     field.hidden = false; field.value = command; field.focus(); field.select();
-    el("feedback").textContent = "Command selected. Copy it, then paste into Terminal.";
+    el("feedback").textContent = "Command selected. Copy it and run it in your terminal.";
   }
 }
 async function action(action, fields = {}) {
@@ -64,10 +66,14 @@ for (const [source, name] of Object.entries(names)) {
     lastTrustCheck = 0;
   });
   const remove = button("Disconnect", async () => { await action("remove",{source}); el("feedback").textContent = name + " disconnected."; });
-  actions.append(install,check,remove);
-  row.append(title,state,path,actions);
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Details";
+  details.append(summary,path,check,remove);
+  actions.append(install);
+  row.append(title,state,actions,details);
   el("agents").append(row);
-  rows[source] = {state,path,install,check,remove};
+  rows[source] = {state,path,install,check,remove,details,actions};
 }
 async function refresh() {
   if (stopped) return;
@@ -86,13 +92,35 @@ async function refresh() {
     el("web-settings-hint").hidden = false;
     el("stop").textContent = "Pause Agent Pets";
   }
+  launcher = data.control_command || "";
+  const installedAgents = Object.entries(data.agents).filter(([,agent]) => agent.state === "installed");
+  const pending = !!data.first_use_pending;
+  const device = data.device || {};
+  sawFirstUse ||= pending;
+  let instruction = "";
+  if (pending) {
+    if (!installedAgents.length) instruction = "Which coding agent do you use? Choose one to get started.";
+    else if (device.state === "web_setup") instruction = "On your pet, tap Use this pet (or Done on earlier displays). Leave USB connected.";
+    else if (device.state === "connected" && installedAgents.every(([source]) => source === "codex") && ["review","disabled"].includes(trust))
+      instruction = "Review the habitat hooks in Codex Settings → Hooks or /hooks.";
+    else if (device.state !== "connected") instruction = device.message || "Plug in your pet with a USB data cable.";
+    else instruction = installedAgents.length === 1 ? "Send a prompt in a new " + names[installedAgents[0][0]] + " chat. Watch your pet react." : "Send a prompt in a new chat with either connected agent.";
+  } else if (sawFirstUse && data.first_live_agent) {
+    instruction = "Your " + names[data.first_live_agent] + " pet is live. Tap it to see which chat it belongs to. You can close the setup windows.";
+  }
+  el("journey").textContent = instruction;
+  el("journey").hidden = !instruction;
+  el("reopen-settings").hidden = true;
+  el("finish").hidden = onDemand && (pending || !data.settings_open);
+  el("device-pair").hidden = pending;
+  el("pairing-help").hidden = device.state !== "pairing";
   setupComplete = !!data.setup_complete;
   el("updates").hidden = !onDemand;
-  el("finish").textContent = onDemand ? "Done" : setupComplete ? "Open habitat" : "Finish setup";
-  const device = data.device || {};
+  el("finish").textContent = onDemand ? "Finish settings" : setupComplete ? "Open habitat" : "Finish setup";
   el("device-status").textContent = (device.message || "Connect your pet with USB") + (device.state === "updating" ? " · " + (device.progress || 0) + "%" : "") + (device.firmware ? " · firmware " + device.firmware : "");
-  el("device-find").hidden = device.state === "connected";
+  el("device-find").hidden = ["connected", "web_setup", "pairing"].includes(device.state);
   el("device-find").disabled = !key;
+  el("device-pair").hidden ||= device.transport === "Bluetooth" || device.state === "pairing";
   el("device-pair").disabled = !key || device.transport !== "USB" || device.state !== "connected";
   if (key && !checkingTrust && data.agents.codex.state === "installed" && Date.now() - lastTrustCheck > 30000) {
     lastTrustCheck = Date.now();
@@ -104,7 +132,12 @@ async function refresh() {
   for (const [source,a] of Object.entries(data.agents)) {
     const row = rows[source], installed = a.state === "installed";
     row.path.textContent = a.profile;
-    row.install.textContent = a.state === "available" ? "Connect" : "Repair";
+    row.install.textContent = a.state === "available" ? "Connect " + names[source] : "Repair";
+    if (installed && row.install.parentNode !== row.details) row.details.append(row.install);
+    if (!installed && row.install.parentNode !== row.actions) row.actions.append(row.install);
+    row.details.hidden = a.state === "available";
+    row.install.hidden = a.state === "invalid";
+    if (a.state === "invalid") row.details.open = true;
     row.check.hidden = !installed;
     row.remove.hidden = a.state === "available";
     if (a.state === "available") row.state.textContent = "Available to connect";
@@ -113,7 +146,7 @@ async function refresh() {
     else if (source === "codex" && trust === "review") row.state.textContent = "Review the habitat hooks in Codex Settings → Hooks or /hooks.";
     else if (source === "codex" && trust === "disabled") row.state.textContent = "Habitat hooks are disabled in Codex. Check Settings → Hooks or /hooks.";
     else if (!a.last) row.state.textContent = "Waiting for first event. Send a prompt in a new local session.";
-    else row.state.textContent = "Last activity · " + new Date(a.last.time * 1000).toLocaleString() + " · " + a.last.kind;
+    else row.state.textContent = "Last active at " + new Date(a.last.time * 1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
   }
 }
 el("stop").disabled = !key;
@@ -130,15 +163,21 @@ el("updates").onclick = async () => {
 };
 el("copy-update").onclick = () => updateCommand && copyCommand(updateCommand);
 for (const button of document.querySelectorAll("[data-companion-command]")) {
-  button.onclick = () => copyCommand('"$(uv tool dir)/agent-pets-habitat/bin/agent-pets" ' + button.dataset.companionCommand);
+  button.onclick = () => launcher && copyCommand(launcher + " " + button.dataset.companionCommand);
 }
 el("hint").hidden = !!key;
 el("finish").onclick = async () => {
   try {
-    if (key && (!setupComplete || onDemand)) {
+    if (onDemand) {
+      await action("finish");
+      el("feedback").textContent = "Settings closed. You can close this tab.";
+      await refresh();
+      return;
+    }
+    if (key && !setupComplete) {
       el("finish").disabled = true;
       await action("finish");
-      el("feedback").textContent = onDemand ? "Settings finished." : "Saving setup on your pet…";
+      el("feedback").textContent = "Saving setup on your pet…";
       for (let attempt = 0; attempt < 30 && !setupComplete; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 500));
         await refresh();
@@ -151,13 +190,16 @@ el("finish").onclick = async () => {
   finally { el("finish").disabled = !key; }
 };
 el("stop").onclick = async () => {
-  try { await action("stop"); stopped = true; el("status").textContent = onDemand ? "Agent Pets paused. Use the Resume command on the Mac setup page." : "Host stopped. Open Agent Pets to start it again."; }
+  try { await action("stop"); stopped = true; el("status").textContent = onDemand ? "Agent Pets is paused. Use Copy Resume command under Companion maintenance to start it again." : "Host stopped. Open Agent Pets to start it again."; }
   catch(e) { el("feedback").textContent = e.message; }
 };
 async function poll() {
   try { await refresh(); } catch(e) {
-    el("status").textContent = onDemand ? "Companion resting. New coding activity will reconnect it." : "Host unavailable. Open Agent Pets to reconnect.";
-    el("feedback").textContent = e.message;
+    el("status").textContent = onDemand ? "This tab has lost contact. Reopen Connections using the settings command." : "Host unavailable. Open Agent Pets to reconnect.";
+    if (onDemand && launcher) {
+      el("companion-maintenance").hidden = false;
+      el("reopen-settings").hidden = false;
+    }
   }
   if (!stopped) setTimeout(poll, 3000);
 }

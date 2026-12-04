@@ -21,6 +21,18 @@ STATIC = {"/": "index.html", "/habitat.css": "habitat.css", "/habitat.js": "habi
           "/favicon.svg": "favicon.svg", "/connections": "connections.html", "/connections.js": "connections.js"}
 
 
+def control_command(settings):
+    """Shell invocation of this installation's stable launcher, including paths with spaces."""
+    import os
+    import shlex
+    path = settings.get("launcher")
+    if not path:
+        return None
+    if os.name == "nt":
+        return "& '" + path.replace("'", "''") + "'"
+    return shlex.quote(path)
+
+
 class HabitatServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -112,15 +124,24 @@ class Handler(BaseHTTPRequestHandler):
             on_demand = (host.directory / "demand.json").is_file()
             try: installed = version("agent-pets-habitat")
             except PackageNotFoundError: installed = None
+            from .demand import config
+            installed_settings = config(host.directory) if on_demand else {}
             data = {"displays": count,
+                    "first_use_pending": "first_use_since" in installed_settings,
+                    "first_live_agent": installed_settings.get("first_live_agent"),
+                    "settings_open": installed_settings.get("hold_kind") == "settings" and bool(installed_settings.get("hold_until")),
+                    "control_command": control_command(installed_settings),
                     "on_demand":on_demand,
                     "version": installed,
                     "setup_complete": (host.directory / "setup-complete").exists(),
                     "device": host.companion.snapshot() if hasattr(host, "companion") else {},
-                    "agents": {s: {**integration(s, host.directory), "last": last.get(s)} for s in SOURCES}}
+                    "agents": {s: {**integration(s, host.directory), "last": {k:v for k,v in last[s].items() if k != "prompts"} if s in last else None} for s in SOURCES}}
             self._send(json.dumps(data).encode(), "application/json")
         elif url.path == "/v1/themes":
-            data = {"packs": self.server.themes.catalog(), "demo": self.server.demo}
+            from .demand import config
+            settings = config(self.server.directory) if self.server.directory else {}
+            data = {"packs": self.server.themes.catalog(), "demo": self.server.demo,
+                    "control_command": control_command(settings)}
             self._send(json.dumps(data).encode(), "application/json")
         elif url.path in STATIC:
             path = WEB / STATIC[url.path]
@@ -148,11 +169,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
         self.connection.settimeout(15)
+        from .session_metadata import SessionMetadata
+        metadata = SessionMetadata() if include_feed else None
         queue = self.server.habitat.subscribe(include_feed)
         try:
             while True:
                 try:
                     message = queue.get(timeout=5)
+                    if metadata and message.get("type") == "snapshot":
+                        message = dict(message, sessions=[dict(s, **metadata.resolve(s)) for s in message["sessions"]])
+                    elif metadata and message.get("type") == "update":
+                        session = message["session"]
+                        message = dict(message, session=dict(session, **metadata.resolve(session)))
                     frame = f"data: {json.dumps(message, separators=(',', ':'))}\n\n"
                 except Empty:
                     frame = ": heartbeat\n\n"
@@ -205,13 +233,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "finish":
                     if (host.directory/"demand.json").is_file():
                         from .demand import config,atomic,gate
-                        device=host.companion.snapshot()
-                        if device.get("state")!="connected" or not host.companion.saved.get("unit"):
-                            raise ValueError("Finish Web setup and verify your pet's connection first")
                         with gate(host.directory):
-                            settings=config(host.directory);settings['hold_until']=0
+                            settings=config(host.directory)
+                            if 'first_use_since' in settings:
+                                raise ValueError("Send a prompt and wait for your pet to react")
+                            settings['hold_until']=0
                             atomic(host.directory/"demand.json",settings)
-                        (host.directory/"setup-complete").touch()
                         self._send(b"{}","application/json");return
                     (host.directory / "setup-complete").touch()
                 elif action == "stop":

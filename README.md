@@ -8,15 +8,15 @@ The supported board is the **LCDWIKI ES3C35P**: 3.5-inch 320×480 ST77922 QSPI t
 
 [Print or rework the desk enclosure](hardware/desk-wedge/README.md) using the case models, hardware dimensions, and assembly guide.
 
-## Set up your Mac and pet
+## Set up your computer and pet
 
-Open **[pets.giosch.com](https://pets.giosch.com/)** in Chrome and use its copyable, version-pinned install command. The device companion targets Apple-silicon macOS 15+ with existing uv and Python 3.14.
+Open **[pets.giosch.com](https://pets.giosch.com/)** and select your platform to see installer availability and prerequisites. Use **[preview setup](https://pets.giosch.com/test/)** to try the latest test candidate.
 
-1. Complete Web setup on the pet using Chrome, then choose **Done**.
-2. In Connections, connect Claude Code, Codex, or both and review the hooks in your agent.
-3. Send a prompt in a local chat. For wireless operation, choose **Go wireless** and complete native Bluetooth pairing.
+1. Run the setup command for your platform. In Connections, choose your coding agent and review its hooks if prompted.
+2. Plug in one pet with a USB data cable and tap **Use this pet** (**Done** on earlier firmware).
+3. Send a prompt in a new local chat. When the pet reacts, tap it to see the chat title. You can close the setup windows. For wireless, choose **Go wireless** and keep USB connected until Bluetooth is confirmed.
 
-Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. There is no unsigned app, paid developer membership, or permanently open Terminal/browser requirement. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
+Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. You can close the setup windows while your pet is working. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
 
 **Release status:** 0.3.1 is the current accepted release. Its build, package, browser and native Intel Mac checks passed. The physical Mac checklist passed for Claude Code by maker report on 2026-12-04; battery-fitted assembled-case recovery and both management-capable firmware slots also passed. The original preview assets were promoted without rebuilding, and the live setup/update feed was verified. Codex hardware testing is deferred to a future Windows companion and is outside this release's acceptance scope. See [acceptance and remaining work](docs/acceptance.md).
 

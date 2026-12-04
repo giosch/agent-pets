@@ -132,6 +132,12 @@ def _setup(expected_hash=None,*,no_open=False):
             'hold_epoch':epoch,'hold_until':demand.awake_time()+900,'hold_kind':'onboarding',
             'plist':str(root/('activation.'+generation+'.plist')),
             'hook_paths':{s:str(config_path(s)) for s in ('claude','codex')}}
+        if 'first_use_since' not in settings:
+            returning = previous.get('enrolled_unit') and selected and (directory/'setup-complete').exists()
+            if not returning:
+                settings['first_use_since'] = time.time()
+        if 'first_use_since' not in settings:
+            settings['hold_kind'] = 'settings'
         replace(Path(settings['plist']),plistlib.dumps(demand.job(directory,root,generation)),0o600)
         with demand.gate(directory):
             latest=demand.config(directory)
@@ -151,7 +157,6 @@ def _setup(expected_hash=None,*,no_open=False):
         if not settings['paused'] and not demand.activate(directory,settings,blocking=True):raise RuntimeError('Could not register the installed companion')
         info=verified_worker(directory,settings) if not settings['paused'] else None
         if not no_open and info:
-            subprocess.run(['/usr/bin/open','-b','com.google.Chrome','https://pets.giosch.com/'],check=True)
             subprocess.run(['/usr/bin/open','-b','com.google.Chrome',
                 f"http://127.0.0.1:{info['port']}/connections#manage={info['management']}"],check=True)
         print('Agent Pets is ready. Hooks start the companion when needed; nothing starts at login.')

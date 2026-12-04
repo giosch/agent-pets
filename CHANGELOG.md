@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — Preview candidate
+
+- Start with one local agent and the physical pet. Complete first use after its wired display acknowledges the new chat.
+- Offer platform-matched setup and maintenance commands, selectable browser pets, and recovery guidance after a disconnected tab.
+
 ## 0.3.1 — Unreleased
 
 - Consolidate the ESP32-S3 touchscreen, Python companion, Web setup/updater and browser renderer.

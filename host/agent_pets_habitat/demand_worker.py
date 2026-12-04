@@ -89,10 +89,15 @@ def worker(directory,attempt):
                             companion=server.companion=Companion(habitat,directory);companion.start()
                         if companion:companion.poll_native()
                         now=awake_time()
-                        if (companion and latest.get('hold_kind')=='onboarding' and
-                                latest.get('hold_epoch')==epoch and now<latest.get('hold_until',0)):
-                            with companion.lock:device=dict(companion.status)
-                            demand.enrollment_verified(directory,epoch,device)
+                        if companion and latest.get('first_use_since') is not None:
+                            device = companion.snapshot()
+                            if device.get('transport') == 'USB' and device.get('state') == 'connected':
+                                if not latest.get('enrolled_unit'):
+                                    demand.enrollment_verified(directory,epoch,device)
+                                elif device.get('acknowledged_scene'):
+                                    with habitat.lock:
+                                        events = habitat.last_events.copy()
+                                    demand.confirm_first_use(directory, latest, device, events)
                         active=bool(habitat.snapshot()['sessions'])
                         hold=latest.get('hold_epoch')==epoch and now<latest.get('hold_until',0)
                         if active or hold or not replayed.is_set():idle=None

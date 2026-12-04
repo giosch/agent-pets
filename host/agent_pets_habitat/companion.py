@@ -112,6 +112,8 @@ class Companion:
 
     def set_status(self, **fields):
         with self.lock:
+            if fields.get("state") and fields["state"] != "connected":
+                self.status.pop("acknowledged_scene", None)
             self.status.update(fields)
 
     def start(self):
@@ -166,9 +168,8 @@ class Companion:
                       ((p.product or "").strip() == "Agent Pets" or
                        (unit and port_unit(p) == unit) or
                        (approved and getattr(p, "pid", None) == 0x1001 and port_unit(p)))]
-        if not unit and candidates:
-            self.web_setup_present = False  # A different unbound pet must not pause this live candidate.
-        if not self.saved.get("unit") and len(candidates) > 1:
+        web_count = sum(port.vid == 0x303A and is_web_setup_port(port) for port in ports)
+        if not unit and len(candidates) + web_count > 1:
             raise ValueError("Connect only the pet you want to set up")
         for port in candidates:
             try:
@@ -238,6 +239,8 @@ class Companion:
             nonlocal link, context, updates, messages
             old_link, old_context = link, context
             link = context = None
+            with self.lock:
+                self.status.pop("acknowledged_scene", None)
             updates = DisplayUpdates()
             self.habitat.unsubscribe(messages)
             messages = self.habitat.subscribe()
@@ -277,7 +280,7 @@ class Companion:
                             write_json_atomic(self.saved_path, self.saved)
                             self.wireless_until = now+120
                             await disconnect()
-                            self.set_status(state="pairing", transport=None, message="Choose Agent Pets in your Macâ€™s Bluetooth settings")
+                            self.set_status(state="pairing", transport=None, message="Choose Agent Pets in your computer’s Bluetooth settings")
                     if now >= next_probe:
                         next_probe = now+2
                         if (not link or link.kind != "USB") and now >= self.wireless_until:
@@ -299,10 +302,10 @@ class Companion:
                             link, context = await self.bluetooth()
                         if not link and self.web_setup_present:
                             self.set_status(state="web_setup", transport=None,
-                                            message="Web setup is open. Finish at pets.giosch.com to reconnect.")
+                                            message="Web setup is open. Tap Use this pet (or Done) on the display.")
                         if link:
                             info = link.info if link.kind == "USB" else {"unit": self.saved["unit"]}
-                            message = "Connected by USB" if link.kind == "USB" else "Connected by Bluetooth"
+                            message = "Connected by USB" if link.kind == "USB" else "Connected by Bluetooth. You can unplug USB."
                             self.set_status(state="connected", transport=link.kind, message=message, **info)
                     if link:
                         record = updates.next_record(state, now)
@@ -313,6 +316,10 @@ class Companion:
                                     await link.send(record, sequence)
                                 else:
                                     await send_record(link, record, sequence)
+                                if link.kind == "USB" and not updates.sending_heartbeat and state.online:
+                                    visible = [s["id"] for s in json.loads(record).get("sessions", [])]
+                                    self.set_status(acknowledged_scene={"unit": link.info["unit"],
+                                                    "sequence": state.sequence, "sessions": visible})
                                 updates.accepted(state)
                             except RecordRejected:
                                 if not updates.resync_after_rejection():

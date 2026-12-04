@@ -160,6 +160,6 @@ jobs:
           cd release
           sha256sum --check SHA256SUMS
           sha256sum *.whl *.tar.gz *.json *.txt *.zip firmware.bin > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" ./*.whl ./*.tar.gz ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for physical Apple-silicon Mac acceptance. Includes the companion, matching browser updater and firmware, checksums and maker recovery files. Native Intel CI is separate from target hardware acceptance. Setup: https://pets.giosch.com/?preview=1'
+          gh release create "$GITHUB_REF_NAME" ./*.whl ./*.tar.gz ./*.json ./*.txt ./*.zip ./firmware.bin ./SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "Agent Pets Companion ${GITHUB_REF_NAME#companion-v}" --notes 'Preview for hands-on testing. Includes the companion, matching display updater and firmware, checksums and maker recovery files. Open https://pets.giosch.com/test/ and choose your platform to see installer availability.'
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
           gh workflow run site-pages.yml --repo "$GITHUB_REPOSITORY" --ref master

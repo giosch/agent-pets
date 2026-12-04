@@ -16,6 +16,16 @@ const preferenceKey = "agent-pets.habitat.appearance.v1";
 let sequence = -1;
 let demo = false;
 let connected = false;
+let selectedId = null;
+let recoveryTimer;
+let launcher = null;
+
+function describe(session) {
+  const agent = {claude:"Claude Code", codex:"Codex"}[session.id.split(":")[0]] || "Pet";
+  const title = session.title || agent + " session " + (session.order + 1);
+  const activity = {external:"Using a tool", coordinating:"Working with helpers", idle:"Ready"}[session.activity] || session.activity;
+  return agent + " · " + title + " · " + (connected ? labels[session.attention] || activity : "Last known activity: " + activity);
+}
 let lowPower = false;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const compact = matchMedia("(max-width: 480px)");
@@ -126,9 +136,13 @@ function symbol(holder, kind, title) {
 }
 
 function newPet(id) {
-  const el = document.createElement("div");
+  const el = document.createElement(id ? "button" : "div");
   el.className = "pet";
-  el.setAttribute("role", "img");
+  if (id) {
+    el.type = "button";
+    el.setAttribute("aria-controls", "inspection");
+    el.onclick = () => { selectedId = selectedId === id ? null : id; render(); };
+  }
   const image = document.createElement("img");
   image.alt = "";
   const badge = document.createElement("span");
@@ -216,7 +230,8 @@ function paint(session, moment, travel) {
   const description = resting ? "Habitat resting" : "Pet " + (session.order + 1) + ", " +
     session.activity + (attention ? ", " + labels[attention] : "") +
     (session.helpers ? ", " + session.helpers + " helpers" : "");
-  pet.el.setAttribute("aria-label", description);
+  pet.el.setAttribute("aria-label", resting ? description : describe(session));
+  if (!resting) pet.el.setAttribute("aria-expanded", String(selectedId === session.id));
   pet.el.title = description;
   symbol(pet.badge, attention, labels[attention] || "");
   const companion = session.helpers > 0 && supports("helper") && !motion.matches;
@@ -240,6 +255,11 @@ function render(momentId, moment, live = false) {
   const visible = ranked.slice(0, capacity).sort((a, b) => a.order - b.order);
   if (!visible.length) visible.push({ id: "", order: 0, activity: "resting", attention: "none", helpers: 0 });
   const ids = new Set(visible.map(s => s.id));
+  if (!ids.has(selectedId)) selectedId = null;
+  const inspection = byId("inspection");
+  inspection.hidden = !selectedId;
+  const detail = selectedId ? describe(sessions.get(selectedId)) : "";
+  if (inspection.textContent !== detail) inspection.textContent = detail;
   if (moment === "forked" && !ids.has(momentId) && !motion.matches) {
     const overflow = byId("overflow");
     const echo = document.createElement("span");
@@ -298,6 +318,19 @@ async function start() {
   if (!response.ok) throw new Error("Theme catalog unavailable");
   const catalog = await response.json();
   demo = catalog.demo;
+  launcher = catalog.control_command;
+  byId("reopen").hidden = !launcher;
+  byId("reopen").onclick = async () => {
+    const command = launcher + " settings";
+    try {
+      await navigator.clipboard.writeText(command);
+      byId("reopen-message").textContent = "Copied. Run the command in your terminal.";
+    } catch {
+      const field = byId("reopen-command");
+      field.hidden = false; field.value = command; field.select();
+      byId("reopen-message").textContent = "Copy the selected command and run it in your terminal.";
+    }
+  };
   if (demo) byId("connection").removeAttribute("href");
   for (const pack of catalog.packs) {
     selectors[pack.kind].add(new Option(pack.name, pack.id));
@@ -341,6 +374,9 @@ async function start() {
       departures.clear();
       for (const session of message.sessions) sessions.set(session.id, session);
       connected = true;
+      clearTimeout(recoveryTimer);
+      recoveryTimer = undefined;
+      byId("recovery").hidden = true;
       connection(demo ? "demo" : "live", demo ? "Demo" : "Live");
     } else {
       if (message.observation) addObservation(message.observation);
@@ -355,7 +391,14 @@ async function start() {
   events.onerror = () => {
     connected = false;
     byId("empty-help").hidden = true;
-    connection("offline", "Reconnecting");
+    if (recoveryTimer === undefined) {
+      connection("offline", "Reconnecting");
+      recoveryTimer = setTimeout(() => {
+        connection("offline", "Connection lost");
+        byId("recovery").hidden = false;
+        if (!launcher) byId("reopen-message").textContent = "Reopen the habitat from your running host.";
+      }, 10000);
+    }
     render();
   };
 }

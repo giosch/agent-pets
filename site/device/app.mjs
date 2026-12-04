@@ -73,13 +73,13 @@ $('connect').onclick=async () => {
   if(connecting || link || busy || verifying) return;
   connecting=true; controls();
   try {
-    if (!navigator.serial) throw new Error('Open this page in Chrome on your Mac.');
+    if (!navigator.serial) throw new Error('Open this page in Chrome on your computer.');
     const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]});
     selectedPort=port; await attach(port,expectedUnit); expectedUnit=null; await checkIntent();
   } catch (error) { say('status',error.name==='NotFoundError'?'No port selected. You can try again.':error.message,true); }
   finally { connecting=false; controls(); }
 };
-$('disconnect').onclick=async () => { await disconnect(); say('status','Disconnected. Web setup stays open on the pet; use Done there to leave.'); };
+$('disconnect').onclick=async () => { await disconnect(); say('status','Disconnected. Web setup stays open on the pet; use its touchscreen to return to the habitat.'); };
 document.querySelectorAll('#settings [name]').forEach(input => {
   if(input.type==='range') input.oninput=() => $(input.name+'-value').textContent=input.value+'%';
   input.onchange=async () => {
@@ -116,7 +116,7 @@ $('done').onclick=async () => {
     say('done-status','All set. Your pet is returning to your coding agents. You can close this page.');
     say('status','Web setup finished. The welcome banner is cleared.');
     $('settings').hidden=true;
-  } catch(error) { say('done-status',error.message+' Check the pet; use Done on its screen if the acknowledgement was lost.',true); }
+  } catch(error) { say('done-status',error.message+' Check the pet; use its touchscreen to return to the habitat if the acknowledgement was lost.',true); }
   finally { setting=false; controls(); }
 };
 $('offline').onclick=async () => {

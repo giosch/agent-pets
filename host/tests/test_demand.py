@@ -125,15 +125,38 @@ def test_old_sqlite_schema_and_checkpoint_before_delete_crash(profile):
     assert restarted.sequence==1 and not inbox.pending(profile)
 
 
-def test_onboarding_only_ends_on_verified_normal_usb_identity(profile):
-    settings=demand.config(profile);settings.update(hold_epoch='login',hold_until=1000)
+def test_first_use_requires_fresh_visible_prompt_on_enrolled_usb(profile):
+    settings=demand.config(profile);settings.update(hold_epoch='login',hold_until=1000,first_use_since=90)
     demand.atomic(profile/'demand.json',settings)
     info={'state':'connected','transport':'USB','usb_role':'web','board':'es3c35p','unit':'ECD61B3B2B88'}
     assert not demand.enrollment_verified(profile,'login',info)
     assert not demand.enrollment_verified(profile,'other',{**info,'usb_role':'live'})
     assert demand.enrollment_verified(profile,'login',{**info,'usb_role':'live'})
     assert demand.config(profile)['enrolled_unit']=='ECD61B3B2B88'
-    assert demand.config(profile)['hold_until']==0
+    enrolled = demand.config(profile)
+    assert enrolled['hold_until'] == 1000
+    assert not (profile/'setup-complete').exists()
+    habitat = Habitat(profile/'sessions.json')
+    scene = {'unit':info['unit'], 'sequence':1, 'sessions':['codex:a']}
+    device = {**info, 'usb_role':'live', 'acknowledged_scene':scene}
+    prompt = Signal('codex','a','prompt',event='UserPromptSubmit')
+    with patch('agent_pets_habitat.control.integration', return_value={'state':'installed'}):
+        habitat.apply(prompt,observed=80)
+        assert not demand.confirm_first_use(profile,enrolled,device,habitat.last_events)
+        habitat.apply(prompt,observed=100)
+        assert not demand.confirm_first_use(profile,enrolled,device,habitat.last_events)
+        scene['sequence'] = habitat.sequence
+        scene['sessions'] = ['codex:hidden']
+        assert not demand.confirm_first_use(profile,enrolled,device,habitat.last_events)
+        scene['sessions'] = ['codex:a']
+        assert not demand.confirm_first_use(profile,enrolled,{**device,'unit':'AAAAAAAAAAAA'},habitat.last_events)
+        restored = Habitat(habitat.path)
+        with patch('agent_pets_habitat.control.integration', return_value={'state':'available'}):
+            assert not demand.confirm_first_use(profile,enrolled,device,restored.last_events)
+        assert demand.confirm_first_use(profile,enrolled,device,restored.last_events)
+    assert demand.config(profile)['hold_until'] == 0
+    assert demand.config(profile)['first_live_agent'] == 'codex'
+    assert (profile/'setup-complete').exists()
 
 
 def test_connections_stop_can_be_explicitly_resumed(profile,monkeypatch):

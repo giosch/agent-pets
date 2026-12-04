@@ -14,19 +14,26 @@ assert.equal(commandResult.status,0,commandResult.stderr);
 const update=JSON.parse(commandResult.stdout);
 const actions=[];
 let offline=false;
+const connections = {
+  on_demand:true, version:descriptor.version, setup_complete:false, first_use_pending:true,
+  control_command:'agent-pets', device:{state:'web_setup',message:'Web setup is open.'},
+  agents:{codex:{state:'available',profile:'codex/hooks.json'},claude:{state:'available',profile:'claude/settings.json'}}
+};
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   function json(value,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));}
   if(url.pathname==='/release.json')return json({},404);
-  if(url.pathname==='/candidate.json')return json({...descriptor,preview:true});
-  if(url.pathname==='/v1/connections')return json({on_demand:true,version:'0.2.0a6',setup_complete:true,login:false,
-    device:{state:'connected',transport:'USB',message:'Connected by USB',firmware:'0.2.4'},
-    agents:{codex:{state:'available',profile:'codex/hooks.json'},claude:{state:'available',profile:'claude/settings.json'}}});
+  if(url.pathname==='/candidate.json')return json({...descriptor,preview:true,onboarding:'live-pet'});
+  if(url.pathname==='/v1/connections')return json(connections);
   if(url.pathname==='/manage'){
     let raw='';for await(const data of req)raw+=data;
     assert.equal(req.headers.authorization,'Bearer fixture-private-key');
     const body=JSON.parse(raw);actions.push(body.action);
+    if(body.action==='install'){
+      connections.agents[body.source].state='installed';
+      return json({verified:true});
+    }
     return offline?json({error:'Offline; your companion keeps working.'},400):json(update);
   }
   const web='/connections'===url.pathname||['/connections.js','/habitat.css'].includes(url.pathname);
@@ -46,8 +53,16 @@ async function main(){
     context.on('weberror',error=>errors.push(error.error().message));
     const page=await context.newPage();
     await page.goto(url);
+    await page.selectOption('#platform','windows');
+    await page.getByText('A companion installer for this platform is not available yet.').waitFor();
+    assert.equal(await page.locator('#copy-install').isVisible(),false);
+    assert.equal(await page.locator('[data-command="settings"]').isEnabled(),false);
+    await page.selectOption('#platform','linux');
+    assert.equal(await page.locator('#command').inputValue(),'');
+    await page.selectOption('#platform','macos-arm64');
     await page.getByText('Preview for testing · Companion 0.3.0',{exact:false}).waitFor();
-    await page.getByRole('button',{name:'Copy preview setup command'}).click();
+    assert.equal(await page.locator('#journey-steps').isVisible(),true);
+    await page.getByRole('button',{name:'Copy setup command'}).click();
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),update.command);
     assert.equal(await page.locator('a.secondary-link').getAttribute('href'),descriptor.web_url);
     await page.screenshot({path:'site-desktop.png',fullPage:true});
@@ -55,7 +70,18 @@ async function main(){
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:'site-mobile.png',fullPage:true});
     await page.goto(url+'/connections#manage=fixture-private-key');
-    await page.getByRole('button',{name:'Check companion updates'}).waitFor();
+    await page.locator('#journey').getByText(/Which coding agent/).waitFor();
+    await page.getByRole('button',{name:'Connect Claude Code'}).click();
+    await page.locator('#journey').getByText(/tap Use this pet/).waitFor();
+    connections.device = {state:'connected',transport:'USB',message:'Connected by USB'};
+    await page.locator('#journey').getByText(/Send a prompt in a new Claude Code chat/).waitFor();
+    assert.equal(await page.locator('#device-pair').isVisible(),false);
+    connections.first_use_pending = false;
+    connections.setup_complete = true;
+    connections.first_live_agent = 'claude';
+    await page.locator('#journey').getByText(/Your Claude Code pet is live/).waitFor();
+    assert.equal(await page.locator('#finish').isVisible(),false);
+    assert.equal(await page.locator('#device-pair').isVisible(),true);
     assert.equal(await page.locator('#device-update').count(),0);
     assert.equal(await page.locator('#web-settings').isVisible(),true);
     await page.getByRole('button',{name:'Check companion updates'}).click();
@@ -64,7 +90,7 @@ async function main(){
     await page.locator('#companion-maintenance summary').click();
     await page.getByRole('button',{name:'Copy Rollback command'}).click();
     assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).endsWith(' rollback'));
-    assert.deepEqual(actions,['updates']);
+    assert.deepEqual(actions,['install','updates']);
     offline=true;
     await page.getByRole('button',{name:'Check companion updates'}).click();
     await page.getByText('Could not check for updates. Offline; your companion keeps working.').waitFor();
@@ -75,8 +101,9 @@ async function main(){
     const fallback=await browser.newContext();
     await fallback.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
     const plain=await fallback.newPage();await plain.goto(url);
-    await plain.getByRole('button',{name:'Copy preview setup command'}).click();
-    await plain.getByText('Command selected. Copy it, then paste into Terminal.').waitFor();
+    await plain.selectOption('#platform','macos-arm64');
+    await plain.getByRole('button',{name:'Copy setup command'}).click();
+    await plain.getByText('Command selected. Copy it and run it in your terminal.').waitFor();
     assert.equal(await plain.locator('#command').inputValue(),update.command);
     console.log('Website desktop/mobile, pinned clipboard/fallback, authenticated Connections update and offline recovery passed.');
     await fallback.close();

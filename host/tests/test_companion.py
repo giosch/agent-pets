@@ -129,13 +129,17 @@ def test_enumeration_race_to_web_role_closes_before_adopting(tmp_path):
         probe.return_value.close.assert_called_once()
 
 
-def test_web_pet_does_not_count_as_second_live_candidate(tmp_path):
+def test_unbound_pet_requires_unambiguous_selection_across_roles(tmp_path):
     from types import SimpleNamespace
     controller=Companion(None,tmp_path)
     ports=[SimpleNamespace(vid=0x303a,pid=0x1001,product='Agent Pets',serial_number='ECD61B3B2B88',device='COM6'),
            SimpleNamespace(vid=0x303a,pid=0x1001,product='Agent Pets Web Setup',serial_number='AAAAAAAAAAAA-WEB',device='COM7')]
     with patch('serial.tools.list_ports.comports',return_value=ports),patch('agent_pets_habitat.companion.USBLink') as probe:
-        probe.return_value.info={'unit':'ECD61B3B2B88'}
+        with pytest.raises(ValueError, match="only the pet"):
+            controller.find_usb()
+        probe.assert_not_called()
+        controller.saved["unit"] = "ECD61B3B2B88"
+        probe.return_value.info = {"unit": controller.saved["unit"]}
         assert controller.find_usb() is probe.return_value
         probe.assert_called_once_with('COM6',software_cdc=True)
 
