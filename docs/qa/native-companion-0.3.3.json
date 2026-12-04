@@ -23,6 +23,7 @@
       "cold": "The installed companion reached dormant state and released its wake marker at the normal timeout. The stored Codex command then woke the worker. From invocation to the observed physical USB acknowledgement took 1.0 seconds. The pet acknowledged the removal on SessionEnd.",
       "cold_ack_sequence": [3, 4]
     },
+    "bluetooth": "Windows had already paired the pet. After the user enabled wireless for that enrolled unit, the companion reconnected over HID with the current Codex chat active. The unit identity matched and the device's feature report advanced from no acknowledgement to a successful acknowledgement of a new live record.",
     "real_agents": "The user approved the Agent Pets hooks in Codex and confirmed that the pet reacted. Codex reported the hooks as trusted. The installed companion recorded Codex as the first live agent and completed onboarding. The enrolled USB pet acknowledged a scene containing one Codex session at sequence 14. The Claude Code client was unavailable on this machine."
   },
   "ubuntu": {
@@ -35,7 +36,7 @@
   },
   "remaining": [
     "Real Claude Code activity on Windows, and real Codex and Claude Code activity on Ubuntu, with visible confirmation on the pet.",
-    "Native Bluetooth pairing, battery operation, suspend/resume and first hook after a fresh login on both targets.",
+    "First-time pairing through Go wireless, USB/Bluetooth switching, battery operation, suspend/resume and first hook after a fresh login on both targets. Windows reconnection to an already paired pet passed.",
     "Physical Ubuntu USB access, Web setup handoff, offline firmware update and reconnection on each target."
   ]
 }
