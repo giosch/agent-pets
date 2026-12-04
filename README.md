@@ -18,7 +18,7 @@ Open **[pets.giosch.com](https://pets.giosch.com/)** in Chrome and use its copya
 
 Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. There is no unsigned app, paid developer membership, or permanently open Terminal/browser requirement. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
 
-**Release status:** 0.3.0 was published as a preview; exact-artifact physical acceptance remains pending. Earlier Mac trials passed by maker report, which does not establish acceptance of later artifacts. The cleanup source is version 0.3.1 and is not published. See [acceptance and remaining work](docs/acceptance.md).
+**Release status:** 0.3.1 is the current published preview. Its build, package, browser and native Intel Mac checks passed; exact-artifact physical Mac and recovery acceptance remain pending. Earlier Mac trials passed by maker report, which does not establish acceptance of later artifacts. See [acceptance and remaining work](docs/acceptance.md).
 
 ## How it fits together
 
