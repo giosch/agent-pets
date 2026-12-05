@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 — Release candidate
+## 1.0.1 — 2026-12-05
 
 - Keep the existing offline pose and compact connection symbol. Tapping the symbol distinguishes intentional companion rest from an interrupted connection and shows actual USB/Bluetooth presence.
 - Require a fresh complete scene after transport reconnection or expired companion activity, preventing stale scenes from appearing live.
