@@ -1,0 +1,41 @@
+{
+  "release": "https://github.com/giosch/agent-pets/releases/tag/companion-v1.0.1",
+  "latest": true,
+  "source": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+  "version": "1.0.1",
+  "feeds": {
+    "release.json": {
+      "version": "1.0.1",
+      "platform": "macos-arm64",
+      "older_offered_update": true,
+      "current_not_reoffered": true
+    },
+    "platforms/windows-x64/release.json": {
+      "version": "1.0.1",
+      "platform": "windows-x64",
+      "older_offered_update": true,
+      "current_not_reoffered": true
+    },
+    "platforms/ubuntu-26.04-x64/release.json": {
+      "version": "1.0.1",
+      "platform": "ubuntu-26.04-x64",
+      "older_offered_update": true,
+      "current_not_reoffered": true
+    }
+  },
+  "versioned_web_files": {
+    "app.css": "97ffb8dde235cd533f02c2e0790f3e60b7a6caf65f62b1929e6700bc1ad5e084",
+    "index.html": "f6e104b1c0db1091b080d450522207e447f03ac6f49766b6e66d1014e9dfb3f4",
+    "app.mjs": "b1534664e1cc6ca1e9ca3079d6e39feb9098eabba698a614149b19e13023b0c4",
+    "protocol.mjs": "9bda8729d223cf5a10e9f641854b4c4ebe37e311b979b8af0f1eb040723d9bdb",
+    "sw.mjs": "706bfed82ceba0ba1a7456696173cb87e07f5b27a83b18df4fd9e8ea557bfe23",
+    "firmware/release.json": "86edd0e87ac53b267703f26347613f5a9e72ee92129665a12876ee064d84d461",
+    "firmware/firmware.bin": "0b1bab4b4a5e46ed126d04fdb069939bf2474a48a3195989ff7b13b5b551daad"
+  },
+  "public_wheel_sha256": "dda1e196d2fa99be2736671e4a69b0b4f69c4abbfccccd36a6b5334b95598779",
+  "immutable_new_asset_count": 11,
+  "old_1.0.0_assets_unchanged": true,
+  "old_1.0.0_hosted_files_unchanged": true,
+  "existing_windows_client_recognizes_update": true,
+  "live_companion_replaced": false
+}
