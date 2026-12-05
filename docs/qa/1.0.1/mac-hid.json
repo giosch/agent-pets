@@ -1,0 +1,9 @@
+{
+  "python": "3.14.7 (v3.14.7:823f0323ee6, Aug  5 2026, 07:07:01) [Clang 21.0.0 (clang-2100.1.1.101)]",
+  "hidapi": "0.15.0",
+  "native_library": "0.15.0",
+  "fresh_processes": 5,
+  "enumerations_per_process": 3,
+  "natural_exit_after_executor_teardown": true,
+  "physical_device_handoff": "requires manual Mac acceptance"
+}

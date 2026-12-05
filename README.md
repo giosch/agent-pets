@@ -18,7 +18,7 @@ Open **[pets.giosch.com](https://pets.giosch.com/)** and select your platform to
 
 Hooks start one companion when needed. It rests after sessions and explicit setup/settings holds end; it does not start merely at login. You can close the setup windows while your pet is working. Settings and firmware updates use Chrome Web Serial, including the identical updater bundled for offline use.
 
-Agent Pets 1.0.0 is the accepted release for Apple-silicon macOS 15+, Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64, with matching companion, display firmware and offline updater packages. Build, package, native platform, browser and final USB firmware checks passed. The owner approved publication with the remaining manual platform checks explicitly waived; see the [recorded coverage and limitations](docs/qa/product-1.0.0.json) and [acceptance checklist](docs/acceptance.md).
+Agent Pets 1.0.1 includes matching companion, display firmware and offline updater packages for Apple-silicon macOS 15+, Windows 11 x64 and Ubuntu Desktop 26.04 LTS x64. This connection-status patch retains the compact habitat indicator, with intentional-rest/interruption details on tap and accurate USB/Bluetooth presence. Its exact artifacts passed the scoped automated/native/browser and physical USB qualification; see the [1.0.1 evidence and limits](docs/qa/product-1.0.1.json) and [acceptance policy](docs/acceptance.md).
 
 ## How it fits together
 

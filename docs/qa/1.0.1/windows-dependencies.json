@@ -1,0 +1,8 @@
+{
+  "system": "Windows",
+  "machine": "AMD64",
+  "wheel_sha256": "dda1e196d2fa99be2736671e4a69b0b4f69c4abbfccccd36a6b5334b95598779",
+  "installed_dependencies": true,
+  "virtual_graphical_lifecycle": false,
+  "physical_device": false
+}

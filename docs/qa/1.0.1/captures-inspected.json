@@ -1,0 +1,11 @@
+{
+  "build": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+  "firmware_sha256": "0b1bab4b4a5e46ed126d04fdb069939bf2474a48a3195989ff7b13b5b551daad",
+  "inspection": "All four exact-device framebuffer captures visually inspected. Hidden habitat has the compact symbol and no written status panel; tapped details show the complete status and USB/Bluetooth presence; expanded controls retain a single-line status pill.",
+  "sha256": {
+    "resting-hidden.png": "1a6498fa6d6f5a4cd5d856377c43ecf98a008b73825e56b553974b9e44a8b105",
+    "interrupted-hidden.png": "080b881bf46d89c4f634a2450452b3d5043980ddc10cc62e75705df1428463a0",
+    "resting-detail.png": "1db2d2dea0d567836fd2cf9fc6383f98f797cfa3458cdda896cfd69f9780ca1d",
+    "resting-expanded.png": "3bbfee96ae5b8eea5450800de94244b84435b4dab67f2ab7737187d73e27c33d"
+  }
+}

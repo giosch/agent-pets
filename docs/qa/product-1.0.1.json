@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-05",
+  "version": "1.0.1",
+  "status": "qualified connection-status patch",
+  "release_authorization": "The owner requested: when you've done and tested that, commit and push, release a new version.",
+  "qualification_scope": "This instruction followed the request to restore the compact connection symbol. Patch qualification covers the changed display/status/freshness and companion-shutdown paths with exact release artifacts, native lifecycle and browser/package checks. It is not a claim that the full physical platform checklist passed.",
+  "new_manual_waiver_claimed": false,
+  "source": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+  "tag": "companion-v1.0.1",
+  "release_url": "https://github.com/giosch/agent-pets/releases/tag/companion-v1.0.1",
+  "wheel": {
+    "file": "agent_pets_habitat-1.0.1-py3-none-any.whl",
+    "url": "https://github.com/giosch/agent-pets/releases/download/companion-v1.0.1/agent_pets_habitat-1.0.1-py3-none-any.whl",
+    "size": 2244128,
+    "sha256": "dda1e196d2fa99be2736671e4a69b0b4f69c4abbfccccd36a6b5334b95598779"
+  },
+  "firmware": {
+    "file": "firmware.bin",
+    "board": "es3c35p",
+    "layout": "ab4m-v1",
+    "version": "1.0.1",
+    "build": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+    "size": 3244992,
+    "sha256": "0b1bab4b4a5e46ed126d04fdb069939bf2474a48a3195989ff7b13b5b551daad"
+  },
+  "workflow": {
+    "run": {
+      "id": 47524715906,
+      "head_sha": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/giosch/agent-pets/actions/runs/47524715906"
+    },
+    "jobs": [
+      {
+        "id": 145688536983,
+        "name": "build",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 145688537246,
+        "name": "browser-check",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 145689374525,
+        "name": "mac-check",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 145689374563,
+        "name": "desktop-check (ubuntu-26.04)",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 145689374570,
+        "name": "desktop-check (windows-latest)",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 145689375674,
+        "name": "apple-silicon",
+        "status": "completed",
+        "conclusion": "skipped",
+        "step": null
+      },
+      {
+        "id": 145689974610,
+        "name": "publish-preview",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      }
+    ],
+    "artifacts": [
+      {
+        "id": 15935032454,
+        "name": "companion-desktop-proof-Linux",
+        "size_in_bytes": 314,
+        "digest": "sha256:327219e47908bc271f606ba7151a920109e697e9826e3511269b451c773e502b",
+        "expired": false
+      },
+      {
+        "id": 15934917175,
+        "name": "companion-release",
+        "size_in_bytes": 16459727,
+        "digest": "sha256:f2ce09d2ca2edaa13e3f2213de46221f41b570ebf15ba312b551fe308ee178fa",
+        "expired": false
+      },
+      {
+        "id": 15934902685,
+        "name": "companion-desktop-proof-Windows",
+        "size_in_bytes": 321,
+        "digest": "sha256:5ae01a0400d732dceca8e458cfacdbc960cf0751014b6bc97ad9ca1c7b67f2c9",
+        "expired": false
+      },
+      {
+        "id": 15934402866,
+        "name": "companion-browser-proof",
+        "size_in_bytes": 1039971,
+        "digest": "sha256:a5e0a1be114e550b7d9adb2b2a25310104ae421530771181e00c53b81bf96dda",
+        "expired": false
+      },
+      {
+        "id": 15934298872,
+        "name": "companion-mac-proof",
+        "size_in_bytes": 935,
+        "digest": "sha256:7d9b608616d4afb8dba0e6ce156f1bbb326c6f61d16e50d6560adfffcee0c722",
+        "expired": false
+      }
+    ]
+  },
+  "local_checks": {
+    "python_tests": 293,
+    "subtests": 4,
+    "platform_skips": 2,
+    "node_checks": 13,
+    "browser": [
+      "setup desktop/mobile and Connections",
+      "foreground four-session habitat"
+    ],
+    "astra": "All firmware/companion findings fixed; corrected compact UI approved before USB testing."
+  },
+  "windows_exact_wheel_native": {
+    "version": "1.0.1",
+    "wheel_sha256": "dda1e196d2fa99be2736671e4a69b0b4f69c4abbfccccd36a6b5334b95598779",
+    "platform": "windows-x64",
+    "python": "C:\\Users\\giosch\\AppData\\Roaming\\uv\\python\\cpython-3.14-windows-x86_64-none\\python.exe",
+    "isolated_profile": true,
+    "native_lifecycle": "passed",
+    "physical_transport": "not part of this test"
+  },
+  "physical_usb": {
+    "unit": "ECD61B3B2B88",
+    "slot": "app1",
+    "version": "1.0.1",
+    "build": "f8a034374238a697af4b5a72b24cf7cfa453df23",
+    "sha256": "0b1bab4b4a5e46ed126d04fdb069939bf2474a48a3195989ff7b13b5b551daad",
+    "acknowledged_ab_install_and_healthy_boot": true,
+    "compact_and_detail_captures_inspected": true,
+    "rest_interruption_stale_rejection_fresh_scene_recovery": true,
+    "actual_released_companion_close": "Intentional and unannounced close through the installed 1.0.1 wheel on real USB. The test explicitly calls Companion.close; it does not wait for a hardware-bound 60-second demand-worker timeout.",
+    "both_links_present_without_companion": true,
+    "settings_and_calibration_preserved": true,
+    "audio_and_sleep_tests_requested": false,
+    "original_companion_restored_enabled_unpaused": true
+  },
+  "simulated_gatt_regression": "Real GATT framing/send_snapshot at MTU 23 with a simulated receiver; cancellation after a partial frame verifies delimiter recovery and correlated rest ACK before close. This is not a new physical GATT acceptance run.",
+  "remaining_physical_coverage": [
+    "Exact 1.0.1 package on target managed Apple-silicon Mac.",
+    "Physical Ubuntu device transport.",
+    "Full Bluetooth scene streaming, sleep/logout, battery-only operation and full device-bound demand timeout matrix."
+  ],
+  "limits": [
+    "The 1.0.0 manual waiver applies only to 1.0.0.",
+    "Intel CI and the Ubuntu virtual graphical login do not establish target physical platform acceptance.",
+    "A USB data link does not establish battery charging state."
+  ]
+}

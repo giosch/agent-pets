@@ -2,7 +2,9 @@
 
 ## Agent Pets 1.0.1
 
-This patch keeps the compact habitat indicator and existing offline artwork. Connection details distinguish acknowledged intentional rest from unexpected loss and show actual USB/Bluetooth presence. Source review by Astra covered freshness across reconnects, GATT framing and shutdown cancellation; all reported findings were fixed. Qualification requires the final CI wheel/firmware, native and browser gates, and same-unit USB state/recovery checks with captured compact and detail views before promotion. The 1.0.0 manual-platform waiver remains scoped to 1.0.0; unperformed physical target-Mac/Ubuntu and full radio/sleep scenarios must remain labeled unverified.
+The owner requested a new release after testing the corrected compact connection UI. For this scoped connection-status patch, the [exact-artifact qualification record](qa/product-1.0.1.json) governs acceptance: tagged build/package and native/browser gates, isolated Windows installed-wheel lifecycle, same-unit A/B installation, real USB rest/interruption/recovery and stale-update rejection, and inspection of the compact/detail screen captures all passed. Astra reviewed the source and the qualification wording. The released companion was exercised over USB through intentional/unannounced close; the full hardware-bound idle timeout was not separately timed. Partial GATT cancellation was tested with a simulated receiver.
+
+This release decision is scoped to these connection/UI fixes. The broader physical target-Mac/Ubuntu, full radio/sleep/logout and battery-only scenarios remain unverified; they are not described as passed or as newly waived. The 1.0.0 waiver remains scoped to 1.0.0. The broader checklist below remains the default for other future release changes.
 
 ## Agent Pets 1.0.0
 
