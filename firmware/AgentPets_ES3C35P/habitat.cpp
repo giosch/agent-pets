@@ -22,6 +22,7 @@
 #include "demo_viewer.h"
 #include "button_audio.h"
 #include "bluetooth_link.h"
+#include "link_status.h"
 
 static LGFX lcd;
 static LGFX_Sprite canvas(&lcd), backdrop(&lcd), panelCanvas(&lcd);
@@ -148,49 +149,31 @@ void habitatInteraction()
 bool habitatScreenOff() { return powerPolicy.stage == PowerPolicy::Stage::Off; }
 
 static bool demo = false, connected = false;
-static bool bluetoothSource = false;
-static uint32_t lastSnapshot = 0, lastBridge = 0, bridgeGeneration = 0;
-static bool bridgeSeen = false, backendOnline = false, snapshotCurrent = false, intentionalRest = false;
-static constexpr uint32_t BRIDGE_TIMEOUT_MS = 3500;
-enum class LinkState { PcOffline, CompanionOffline, BackendOffline, Live, Resting, WebSetup };
+static BridgeFreshness bridge;
+static uint32_t lastSnapshot = 0;
+static bool backendOnline = false, intentionalRest = false, sceneSeen = false;
 
 static bool bridgeActive()
 {
-  return bridgeSeen && millis() - lastBridge < BRIDGE_TIMEOUT_MS &&
-         (!bluetoothSource || bridgeGeneration == bluetoothGeneration());
+  return bridge.active(millis(), usbBusActive(), bluetoothConnected(), petUsbGeneration(), bluetoothGeneration());
 }
 
 static LinkState linkState()
 {
-  if (giftWebSetup()) return LinkState::WebSetup;
-  if (intentionalRest) return LinkState::Resting;
-  bool active = bridgeActive();
-  if (!bluetoothConnected() && !(active && !bluetoothSource)) return LinkState::PcOffline;
-  if (!active) return LinkState::CompanionOffline;
-  if (!backendOnline || !snapshotCurrent || millis() - lastSnapshot >= 5000) return LinkState::BackendOffline;
-  return LinkState::Live;
+  return resolveLinkState(giftWebSetup(), intentionalRest, usbBusActive(), bluetoothConnected(),
+                         bridgeActive(), backendOnline && bridge.snapshot && millis() - lastSnapshot < 5000);
 }
 
 static const char* linkLabel()
 {
-  switch (linkState()) {
-    case LinkState::WebSetup: return "Web setup";
-    case LinkState::Resting: return "Ready for your next chat";
-    case LinkState::PcOffline: return "Computer disconnected";
-    case LinkState::CompanionOffline: return "Companion offline";
-    case LinkState::BackendOffline: return "Waiting for activity";
-    default: return bluetoothSource ? bluetoothTransport() : "USB";
-  }
+  return linkStatusLabel(linkState(), bridge.seen, sceneSeen);
 }
+
+static const char* transportLabel() { return computerLinkLabel(usbBusActive(), bluetoothConnected()); }
 
 static void bridgeReceived(bool wireless, bool online)
 {
-  if (!online || !bridgeSeen || wireless != bluetoothSource ||
-      (wireless && bridgeGeneration != bluetoothGeneration())) snapshotCurrent = false;
-  bridgeSeen = true;
-  lastBridge = millis();
-  bridgeGeneration = bluetoothGeneration();
-  bluetoothSource = wireless;
+  bridge.receive(millis(), usbBusActive(), bluetoothConnected(), petUsbGeneration(), bluetoothGeneration(), wireless, online);
   backendOnline = online;
   if (!online) connected = false;
 }
@@ -320,8 +303,8 @@ bool habitatReceive(const cJSON* root, bool wireless)
   if (!strcmp(habitatString(root,"type"),"setup_complete")) return wireless?giftFinish():giftCommand(root);
   if (!strcmp(habitatString(root,"type"),"intentional_rest")) {
     const cJSON* version=cJSON_GetObjectItemCaseSensitive(root,"version");
-    if (!integer(version) || version->valueint!=1 || !bridgeActive() || wireless!=bluetoothSource) return false;
-    intentionalRest=true; connected=false; snapshotCurrent=false;
+    if (!integer(version) || version->valueint!=1 || !bridgeActive() || wireless!=bridge.wireless) return false;
+    intentionalRest=true; connected=false; bridge.snapshot=false;
     petCount=totalPets=0; pcActivityToken=""; bubbleUntil=0;
     for (auto& departure: departures) departure.started=0;
     redrawRequested=true;
@@ -332,10 +315,10 @@ bool habitatReceive(const cJSON* root, bool wireless)
     if (intentionalRest) return false;
     const cJSON* clock = cJSON_GetObjectItemCaseSensitive(root, "t");
     if (!cJSON_IsString(heartbeat) || !integer(clock) || clock->valueint >= 86400) return false;
-    bool sameStream = bridgeActive() && wireless == bluetoothSource;
+    bool sameStream = bridgeActive() && wireless == bridge.wireless;
     bridgeReceived(wireless, true);
-    if (!sameStream || !snapshotCurrent || !pcActivityToken.length() || pcActivityToken != heartbeat->valuestring) {
-      snapshotCurrent = false;
+    if (!sameStream || !bridge.snapshot || !pcActivityToken.length() || pcActivityToken != heartbeat->valuestring) {
+      bridge.snapshot = false;
       return false; // Ask the companion for a complete scene.
     }
     lastSnapshot = clockUpdated = millis();
@@ -364,7 +347,7 @@ bool habitatReceive(const cJSON* root, bool wireless)
   bool changed = count != petCount || total->valueint != totalPets;
   Pet next[3];
   uint32_t now = millis();
-  bool mayAnnounce = linkState() == LinkState::Live && wireless == bluetoothSource && !demo && !settingsPage && !powerMenu &&
+  bool mayAnnounce = linkState() == LinkState::Live && wireless == bridge.wireless && !demo && !settingsPage && !powerMenu &&
       (!bubbleUntil || int32_t(bubbleUntil - now) <= 0) &&
       (!lastAutoBubble || now - lastAutoBubble >= ALERT_COOLDOWN_MS);
   int announce = -1;
@@ -454,7 +437,8 @@ bool habitatReceive(const cJSON* root, bool wireless)
   intentionalRest = false; // Only a fully validated fresh snapshot resumes the pet.
   connected = true;
   bridgeReceived(wireless, true);
-  snapshotCurrent = true;
+  bridge.snapshot = true;
+  sceneSeen = true;
   lastSnapshot = now;
   ++receivedSnapshots;
   if (localTime) { clockKnown = true; clockSeconds = localTime->valueint; clockUpdated = now; }
@@ -792,12 +776,13 @@ static void drawPetBubble(uint32_t now)
     switch (linkState()) {
       case LinkState::Live: title = "All connected"; words = "Your pets are up to date."; break;
       case LinkState::WebSetup: title = "Web setup"; words = "Open pets.giosch.com on your computer."; break;
-      case LinkState::Resting: title = "Ready for your next chat"; words = "Your pet will return when you start working."; break;
-      case LinkState::PcOffline: title = "Computer disconnected"; words = "Reconnect Bluetooth or plug in USB."; break;
-      case LinkState::CompanionOffline: title = "Waiting for companion"; words = "Send a prompt in a connected agent."; break;
-      default: title = "Waiting for habitat"; words = "Reopen Connections on your computer."; break;
+      case LinkState::Resting: title = linkLabel(); words = "Send a prompt in Codex or Claude to resume."; break;
+      case LinkState::PcOffline: title = linkLabel(); words = "Reconnect Bluetooth or plug in USB."; break;
+      case LinkState::CompanionOffline: title = linkLabel(); words = "Send a prompt; if it persists, open Connections."; break;
+      default: title = linkLabel(); words = "If this persists, open Connections on your computer."; break;
     }
-    String transport = bluetoothConnected() ? "Bluetooth / " + String(bluetoothTransport()) : bridgeActive() ? "USB" : "No computer link";
+    String transport = transportLabel();
+    if (linkState() == LinkState::Live) transport += " / live via " + String(bridge.wireless ? bluetoothTransport() : "USB");
     drawInfoBubble(176, "CONNECTION", title, words, transport, UI_ACCENT);
     return;
   }
@@ -819,6 +804,14 @@ bool habitatConnectionInfo()
   if (bubblePet == "@connection" && int32_t(bubbleUntil - millis()) > 0) bubbleUntil = 0;
   else { bubblePet = "@connection"; bubbleUntil = millis() + PET_INFO_MS; bubbleAutomatic = false; }
   return true;
+}
+
+void habitatConnectionReport()
+{
+  PetSerial.printf("{\"event\":\"connection\",\"state\":%d,\"status\":\"%s\",\"transport\":\"%s\",\"usb\":%s,\"bluetooth\":%s,\"bridge_active\":%s,\"intentional_rest\":%s,\"offline_pose\":%s}\n",
+                   int(linkState()), linkLabel(), transportLabel(), usbBusActive()?"true":"false",
+                   bluetoothConnected()?"true":"false", bridgeActive()?"true":"false",
+                   intentionalRest?"true":"false", linkState()!=LinkState::Live && !demo?"true":"false");
 }
 
 bool habitatInspect(int index)
@@ -853,6 +846,9 @@ static void drawAmbientStatus(int extra)
 {
   auto background = canvas.readPixelRGB(20, 20);
   LinkState state = linkState();
+  // Rest is healthy, but its connection symbol must still reflect the actual links.
+  if (state == LinkState::Resting)
+    state = usbBusActive() || bluetoothConnected() ? LinkState::Live : LinkState::PcOffline;
   bool live = state == LinkState::Live && !demo;
   bool pcOffline = state == LinkState::PcOffline && !demo;
   uint8_t red = live ? 64 : pcOffline ? 138 : 204;
@@ -1039,9 +1035,10 @@ static void drawSettings()
     canvas.setTextColor(UI_SECONDARY);
     unsigned seconds = bluetoothPairSeconds();
     String status = seconds ? "Ready to pair - " + String(seconds) + "s"
-                    : !bluetoothBonded() ? "No paired computer" : linkState() == LinkState::Live
-                    ? "Live via " + String(bluetoothSource ? bluetoothTransport() : "USB") : String(linkLabel());
+                    : bluetoothConnected() ? "Bluetooth connected"
+                    : bluetoothBonded() ? "Paired / not connected" : "No paired computer";
     canvas.drawString(status, 162, 113);
+    canvas.setFont(&fonts::Font0); canvas.drawString(linkLabel(), 162, 136);
     settingsButton(162, 154, 276, seconds ? "Cancel pairing" : "Pair computer");
     bool confirming = forgetConfirm.secondsLeft(esp_timer_get_time()) != 0;
     settingsButton(162, 260, 276, giftWebSetup()?"Use this pet":"Web setup", false);
@@ -1210,10 +1207,11 @@ static void drawHabitat(uint32_t now)
     canvas.setTextColor(UI_INK);
     canvas.fillRoundRect(12, 15, 186, 28, 12, UI_SHADOW);
     canvas.fillRoundRect(12, 12, 186, 28, 12, UI_SURFACE);
-    uint16_t statusColor = connected && !demo ? UI_ACCENT : linkState() == LinkState::PcOffline && !demo
+    uint16_t statusColor = (connected || intentionalRest) && !demo ? UI_ACCENT : linkState() == LinkState::PcOffline && !demo
                           ? uiColor(0x8A9A91) : uiColor(0xC29550);
     canvas.fillCircle(25, 26, 4, statusColor);
-    canvas.drawString(demo ? "Demo" : linkLabel(), 36, 18);
+    canvas.setFont(&fonts::Font2);
+    canvas.drawString(fitBubbleText(demo ? "Demo" : linkLabel(), 150), 36, 18);
     if (clockKnown && !settingsPage) {
       uint32_t seconds = (clockSeconds + (now - clockUpdated) / 1000) % 86400;
       char clockText[6]; snprintf(clockText, sizeof(clockText), "%02u:%02u", unsigned(seconds / 3600), unsigned(seconds / 60 % 60));
@@ -1223,6 +1221,7 @@ static void drawHabitat(uint32_t now)
       canvas.setTextDatum(top_left);
     }
     if (extra) {
+      canvas.setFont(&fonts::Font2);
       canvas.fillRoundRect(383, 12, 38, 28, 9, UI_SURFACE);
       drawRle(canvas, icon_overflow, 16, 16, 387, 18, 16, nullptr);
       canvas.setTextDatum(top_right);
@@ -1374,11 +1373,15 @@ uint32_t habitatTick()
   if(boot.down) habitatInteraction();
   static LinkState previousLink = LinkState::PcOffline;
   LinkState link = linkState();
-  if (!powerMenu && settingsPage == 2 && link != previousLink) redrawRequested = true;
+  if (link != previousLink) redrawRequested = true;
   previousLink = link;
   connected = link == LinkState::Live;
   readBattery();
   bool usbActive = usbBusActive();
+  static bool previousBluetooth = false;
+  bool bluetoothActive = bluetoothConnected();
+  if (bluetoothActive != previousBluetooth || batteryUsbActive != usbActive) redrawRequested = true;
+  previousBluetooth = bluetoothActive;
   if (batteryUsbActive != usbActive) {
     batteryUsbActive = usbActive;
     if (batteryInstalled) redrawRequested = true;

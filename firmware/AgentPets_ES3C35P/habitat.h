@@ -13,6 +13,7 @@ const char* habitatString(const cJSON* object, const char* field);
 bool habitatInspect(int index);
 
 bool habitatConnectionInfo();
+void habitatConnectionReport();
 bool habitatDemo(const char* action);
 
 uint8_t habitatBrightness();

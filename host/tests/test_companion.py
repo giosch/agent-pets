@@ -240,3 +240,144 @@ def test_usb_bluetooth_handoff_recovers_a_dropped_subscription(tmp_path):
         controller.close()
     assert 'USB' in closed and 'GATT' in closed
     assert not habitat.listeners
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('kind', ['USB', 'HID', 'GATT'])
+@pytest.mark.parametrize('intentional', [True, False])
+@pytest.mark.parametrize('supported', [True, False])
+async def test_rest_is_acknowledged_before_handle_close_only_on_intentional_exit(tmp_path, kind, intentional, supported):
+    import asyncio
+    from agent_pets_habitat.model import Habitat
+    habitat = Habitat(None)
+    controller = Companion(habitat, tmp_path)
+    capabilities = {'intentional_rest': int(supported)}
+    controller.saved = {'unit': 'ABCDEF123456', 'capabilities': capabilities}
+    sent = asyncio.Event()
+    operations = []
+    class Display:
+        info = {'unit': 'ABCDEF123456', 'capabilities': capabilities}
+        async def send(self, record, sequence):
+            message = json.loads(record)
+            await asyncio.sleep(0)  # Simulate the transport waiting for its ACK.
+            operations.append(message.get('type', 'heartbeat'))
+            sent.set()
+        def close(self):
+            operations.append('closed')
+    link = Display()
+    link.kind = kind
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    link.client = SimpleNamespace(write_gatt_char=AsyncMock())
+    controller.find_usb = lambda: link if kind == 'USB' else None
+    async def wireless(): return link, None
+    async def send_record(display, record, sequence): await display.send(record, sequence)
+    controller.bluetooth = wireless
+    with patch('agent_pets_habitat.device_display.send_record', new=send_record):
+        task = asyncio.create_task(controller.run())
+        try:
+            await asyncio.wait_for(sent.wait(), 3)
+        finally:
+            controller.intentional_rest = intentional
+            controller.stop_event.set()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 3)
+    assert operations[-1] == 'closed'
+    assert ('intentional_rest' in operations) == (intentional and supported)
+    if intentional and supported:
+        assert operations[-2:] == ['intentional_rest', 'closed']
+    assert not habitat.listeners
+
+
+@pytest.mark.asyncio
+async def test_gatt_rest_resynchronizes_an_interrupted_mtu23_record(tmp_path):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from agent_pets_habitat.adapters import Signal
+    from agent_pets_habitat.model import Habitat
+    from agent_pets_habitat.device_display import GattDisplay
+    habitat = Habitat(None)
+    controller = Companion(habitat, tmp_path)
+    controller.saved = {'unit': 'ABCDEF123456', 'capabilities': {'intentional_rest': 1}}
+    first, partial = asyncio.Event(), asyncio.Event()
+    records, operations = [], []
+    class Client:
+        mtu_size = 23
+        def __init__(self): self.pending = bytearray()
+        async def write_gatt_char(self, uuid, data, response):
+            assert response and len(data) <= 20
+            self.pending.extend(data)
+            if len(records) == 1 and data != b'\n' and not partial.is_set():
+                partial.set()
+                await asyncio.Future()  # Cancel a write after its bytes reached the pet.
+            if data.endswith(b'\n'):
+                raw = bytes(self.pending); self.pending.clear()
+                try: message = json.loads(raw)
+                except ValueError:
+                    operations.append('discarded-prefix')
+                    display.acks.put_nowait(struct.pack('<BI', 1, 0))
+                    return
+                records.append(message)
+                operations.append(message['type'] + '-ack')
+                display.acks.put_nowait(struct.pack('<BI', 0, message['tx']))
+                first.set()
+    display = GattDisplay(Client(), SimpleNamespace(name='Agent Pets'))
+    @asynccontextmanager
+    async def connected():
+        try: yield display
+        finally: operations.append('closed')
+    async def wireless():
+        context = connected()
+        return await context.__aenter__(), context
+    controller.find_usb = lambda: None
+    controller.bluetooth = wireless
+    task = asyncio.create_task(controller.run())
+    try:
+        await asyncio.wait_for(first.wait(), 3)
+        habitat.apply(Signal('codex', 'new-chat', 'prompt'))
+        await asyncio.wait_for(partial.wait(), 3)
+    finally:
+        controller.intentional_rest = True
+        controller.stop_event.set()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 4)
+    assert operations[-3:] == ['discarded-prefix', 'intentional_rest-ack', 'closed']
+    assert records[-1]['type'] == 'intentional_rest' and records[-1]['tx'] != records[0]['tx']
+    assert not habitat.listeners
+
+
+@pytest.mark.asyncio
+async def test_late_close_callback_does_not_cancel_graceful_rest(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from agent_pets_habitat.model import Habitat
+    habitat = Habitat(None)
+    controller = Companion(habitat, tmp_path)
+    controller.saved = {'unit': 'ABCDEF123456', 'capabilities': {'intentional_rest': 1}}
+    operations = []
+    original_sleep = asyncio.sleep
+    async def sleep(delay):
+        if delay != .1: await original_sleep(delay)
+    class Display:
+        kind = 'GATT'
+        client = SimpleNamespace(write_gatt_char=AsyncMock())
+        async def send(self, record, sequence):
+            message = json.loads(record)
+            if message['type'] == 'intentional_rest':
+                await original_sleep(0)  # Queued cancel runs during graceful cleanup.
+            else:
+                controller.close(intentional=True)  # Queue cancellation, but let stop win first.
+            operations.append(message['type'])
+        def close(self): operations.append('closed')
+    display = Display()
+    async def wireless(): return display, None
+    controller.find_usb = lambda: None
+    controller.bluetooth = wireless
+    with patch('agent_pets_habitat.companion.asyncio.sleep', new=sleep):
+        await asyncio.wait_for(controller.run(), 3)
+    assert operations == ['snapshot', 'intentional_rest', 'closed']
+    assert not habitat.listeners

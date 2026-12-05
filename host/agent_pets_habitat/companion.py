@@ -103,6 +103,7 @@ class Companion:
         self.allow_probe = False
         self.web_setup_present = False
         self.intentional_rest = False
+        self.closing_connection = False
         self.hid_discovery = None
 
     def snapshot(self):
@@ -138,7 +139,12 @@ class Companion:
         if self.hid_discovery:
             self.hid_discovery.close()
         if self.loop and self.task and not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(self.task.cancel)
+            task = self.task
+            def cancel_running():
+                # The loop may already have observed stop_event and begun graceful rest.
+                if self.task is task and not self.closing_connection:
+                    task.cancel()
+            self.loop.call_soon_threadsafe(cancel_running)
         if self.thread:
             self.thread.join(timeout=15)
             if self.thread.is_alive():
@@ -343,14 +349,27 @@ class Companion:
                     self.set_status(state="disconnected", transport=None, message=str(error) or "Reconnect your pet")
                     await asyncio.sleep(1)
         finally:
-            if self.intentional_rest and link:
-                capabilities=link.info.get("capabilities",{}) if link.kind=="USB" else self.saved.get("capabilities",{})
-                if capabilities.get("intentional_rest")==1:
+            self.closing_connection = True
+            try:
+                if self.intentional_rest and link:
+                    capabilities=link.info.get("capabilities",{}) if link.kind=="USB" else self.saved.get("capabilities",{})
+                    if capabilities.get("intentional_rest")==1:
+                        with suppress(Exception):
+                            sequence=sequence%0xffffffff+1
+                            record=b'{"type":"intentional_rest","version":1}'
+                            async def send_rest():
+                                if link.kind=="USB":
+                                    await link.send(record,sequence)
+                                else:
+                                    if link.kind=="GATT":
+                                        # Cancellation may have left a partial newline-framed record.
+                                        from .bluetooth_display import RX_UUID
+                                        await link.client.write_gatt_char(RX_UUID,b'\n',response=True)
+                                    await send_record(link,record,sequence)
+                            await asyncio.wait_for(send_rest(),3)
+            finally:
+                try:
                     with suppress(Exception):
-                        sequence=sequence%0xffffffff+1
-                        record=b'{"type":"intentional_rest","version":1}'
-                        if link.kind=="USB":await link.send(record,sequence)
-                        else:await asyncio.wait_for(send_record(link,record,sequence),3)
-            with suppress(Exception):
-                await disconnect()
-            self.habitat.unsubscribe(messages)
+                        await disconnect()
+                finally:
+                    self.habitat.unsubscribe(messages)

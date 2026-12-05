@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — Release candidate
+
+- Keep the existing offline pose and compact connection symbol. Tapping the symbol distinguishes intentional companion rest from an interrupted connection and shows actual USB/Bluetooth presence.
+- Require a fresh complete scene after transport reconnection or expired companion activity, preventing stale scenes from appearing live.
+- Preserve acknowledged intentional rest during interrupted Bluetooth writes and late shutdown cancellation.
+
 ## 1.0.0 — 2026-12-04
 
 - Unify the on-demand companion, touchscreen firmware, browser setup and offline updater under one release version for supported Mac, Windows and Ubuntu computers.

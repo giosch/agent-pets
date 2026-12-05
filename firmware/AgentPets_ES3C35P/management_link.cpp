@@ -9,6 +9,10 @@
 #include <mbedtls/base64.h>
 #include <esp_task_wdt.h>
 #include <esp_mac.h>
+#include <atomic>
+
+static std::atomic<uint32_t> usbGeneration{0};
+uint32_t petUsbGeneration() { return usbGeneration.load(); }
 
 #if !ARDUINO_USB_MODE
 USBCDC PetSerial(0);
@@ -69,8 +73,14 @@ void giftBegin() {
   USB.productName(welcome?"Agent Pets Web Setup":"Agent Pets");
   USB.manufacturerName("Agent Pets"); USB.serialNumber(usbSerial);
   USB.webUSB(welcome); USB.webUSBURL(PET_SETUP_URL);
+  // Even a fast detach/replug between display ticks invalidates the old stream.
+  USB.onEvent([](void*, esp_event_base_t, int32_t, void*) { ++usbGeneration; });
   PetSerial.setRxBufferSize(8192); PetSerial.begin(115200); usbHealthy=USB.begin();
 #else
+  PetSerial.onEvent([](void*, esp_event_base_t, int32_t event, void*) {
+    if (event == ARDUINO_HW_CDC_CONNECTED_EVENT || event == ARDUINO_HW_CDC_DISCONNECTED_EVENT ||
+        event == ARDUINO_HW_CDC_BUS_RESET_EVENT) ++usbGeneration;
+  });
   PetSerial.setRxBufferSize(8192); PetSerial.begin(115200); usbHealthy=true;
 #endif
 }

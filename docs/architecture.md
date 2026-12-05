@@ -26,6 +26,8 @@ First welcome enters Web setup. A recipient can tap Use this pet to keep the cur
 
 The website's acknowledged A/B updater validates complete image, board, layout, size and digest before sending. It confirms the same unit and expected build after reboot. Versioned browser code, metadata and firmware are cached together and bundled identically in Python for offline Web setup. The public website has no localhost control bridge. ROM/erase-first flashing belongs only to maker provisioning/recovery.
 
+The existing offline pose covers both intentional companion rest and interrupted activity. The habitat retains its compact connection symbol with hidden controls; tap it for details. Acknowledged intentional rest says **Ready for your next chat**, whereas an unexpected loss after companion contact says **Connection interrupted**. A fresh complete scene resumes live activity. Connection details show USB data-bus presence and an authenticated Bluetooth connection independently of companion freshness; a remembered pairing alone does not count as a link. Rest survives transport disconnection without suggesting a repair is needed, while the compact symbol still reflects whether a computer link exists.
+
 ## Browser habitat boundary
 
 The demand worker serves the browser and the current model together. Connections → Open habitat opens its root renderer. An open browser tab does not extend worker lifetime. Each worker starts on an ephemeral port; an older tab retries its old address and offers the installed command to reopen Connections after sustained loss of contact. Browser appearance is origin-local, so preferences are also separate for a new port.

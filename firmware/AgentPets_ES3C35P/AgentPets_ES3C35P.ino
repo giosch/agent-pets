@@ -60,6 +60,7 @@ void loop()
         else if (strcmp(habitatString(root, "type"), "connection_info") == 0) {
           PetSerial.println(habitatConnectionInfo() ? "{\"event\":\"connection_info\"}" : "{\"event\":\"settings_open\"}");
         }
+        else if (strcmp(habitatString(root, "type"), "connection_status") == 0) habitatConnectionReport();
         else if (strcmp(habitatString(root, "type"), "pet_info") == 0) {
           const cJSON* index = cJSON_GetObjectItemCaseSensitive(root, "index");
           PetSerial.println(cJSON_IsNumber(index) && habitatInspect(index->valueint) ? "{\"event\":\"pet_info\"}" : "{\"event\":\"pet_not_found\"}");
